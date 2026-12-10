@@ -823,8 +823,11 @@ function abrirFila(id) {
       tirarFoto({ rotulo: 'Foto do rosto' }).then(function (dataUrl) {
         return postarComRetry('foto', { id: c.id, foto: dataUrl }, 3);
       }).then(function () {
-        aviso('Foto salva. Fazendo o check-in…');
-        fazerCheckinFila(c.id);
+        // recarrega a ficha: agora ela está completa e pede o WhatsApp do dia
+        return chamar('buscarFila', { termo: c.nome });
+      }).then(function (r) {
+        filaAchados = r.achou || [];
+        abrirFila(c.id);
       }).catch(function (e) {
         if (!/Cancelado/i.test(e.message)) aviso(e.message, true);
       });
