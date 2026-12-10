@@ -1119,7 +1119,7 @@ function finalizarCadastro() {
     r.criados.forEach(function (criado, idx) {
       var doForm = cad.criancas[idx];
       if (doForm && doForm.foto && criado.id) {
-        envios.push(postar('foto', { id: criado.id, foto: doForm.foto }).catch(function () {}));
+        envios.push(postarComRetry('foto', { id: criado.id, foto: doForm.foto }, 3).catch(function () {}));
       }
     });
     if (envios.length) {
@@ -1308,6 +1308,25 @@ function postar(acao, parametros) {
 }
 
 // Reduz e comprime a imagem antes de enviar
+/* Foto com nova tentativa.
+ * No teste de carga, 4 de 50 envios falharam na primeira vez e passaram
+ * na segunda — normalmente é o tempo de resposta do Apps Script.
+ */
+function postarComRetry(acao, parametros, tentativas) {
+  tentativas = tentativas || 3;
+  return new Promise(function (resolve, reject) {
+    var n = 0;
+    function tenta() {
+      n++;
+      postar(acao, parametros).then(resolve).catch(function (e) {
+        if (n >= tentativas) { reject(e); return; }
+        setTimeout(tenta, 700 * n);
+      });
+    }
+    tenta();
+  });
+}
+
 function comprimirFoto(arquivo, largura, qualidade) {
   largura = largura || 240;
   qualidade = qualidade || 0.55;
@@ -1355,7 +1374,7 @@ function escolherFoto(idCrianca, aoTerminar) {
     comprimirFoto(f, 240, 0.55)
       .then(function (dataUrl) {
         if (caixa) caixa.innerHTML = '<div class="aviso bom">Enviando a foto…</div>';
-        return postar('foto', { id: idCrianca, foto: dataUrl });
+        return postarComRetry('foto', { id: idCrianca, foto: dataUrl }, 3);
       })
       .then(function () {
         if (caixa) caixa.innerHTML = '<div class="aviso bom">Foto salva.</div>';
