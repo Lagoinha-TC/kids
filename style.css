@@ -1033,3 +1033,152 @@ textarea{min-height:70px;resize:vertical;line-height:1.4}
 .pendente-leg{
   font-size:11px;color:var(--cinza);margin-top:8px;text-align:center;
 }
+
+/* ==========================================================
+   CÂMERA DENTRO DA PÁGINA
+   ========================================================== */
+.cam-fundo{
+  position:fixed;inset:0;z-index:9999;background:rgba(12,12,12,.94);
+  display:flex;align-items:center;justify-content:center;padding:16px;
+  -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);
+}
+.cam-caixa{width:100%;max-width:380px;text-align:center}
+.cam-titulo{
+  color:#fff;font-size:15px;font-weight:800;letter-spacing:.04em;
+  text-transform:uppercase;margin-bottom:14px;
+}
+.cam-moldura{
+  position:relative;width:100%;aspect-ratio:1/1;max-height:52vh;
+  border-radius:22px;overflow:hidden;background:#000;
+  display:flex;align-items:center;justify-content:center;
+}
+.cam-video{width:100%;height:100%;object-fit:cover;display:block}
+.cam-preview{
+  position:absolute;inset:0;width:100%;height:100%;object-fit:cover;
+  display:none;
+}
+.cam-moldura.com-foto .cam-preview{display:block}
+.cam-moldura.com-foto .cam-video{visibility:hidden}
+.cam-mascara{
+  position:absolute;inset:0;pointer-events:none;
+  box-shadow:0 0 0 2px rgba(255,255,255,.18) inset;
+  border-radius:22px;
+}
+.cam-moldura.com-foto .cam-mascara{display:none}
+.cam-dica{
+  color:#B9B7B2;font-size:12px;line-height:1.5;margin:14px 4px 16px;
+}
+.cam-botoes{display:flex;gap:10px}
+.cam-btn{
+  flex:1;padding:15px;border:0;border-radius:12px;font-family:inherit;
+  font-size:14px;font-weight:800;cursor:pointer;
+}
+.cam-cancelar,.cam-repetir{background:#2E2E2E;color:#EDEBE7}
+.cam-tirar,.cam-usar{background:#3753D2;color:#fff}
+.cam-tirar:active,.cam-usar:active{background:#28409E}
+.cam-btn:disabled{opacity:.6}
+
+/* ==========================================================
+   FILA — RECEPÇÃO
+   ========================================================== */
+.fila-btn{
+  width:100%;display:flex;align-items:center;gap:12px;
+  background:var(--azul);color:#fff;border:0;border-radius:14px;
+  padding:16px 16px;margin-bottom:18px;cursor:pointer;
+  font-family:inherit;text-align:left;
+}
+.fila-ico{
+  width:38px;height:38px;border-radius:11px;flex-shrink:0;
+  background:rgba(255,255,255,.18);display:flex;
+  align-items:center;justify-content:center;
+}
+.fila-txt{flex:1;display:flex;flex-direction:column;gap:2px}
+.fila-txt b{font-size:14.5px;font-weight:800}
+.fila-txt i{font-style:normal;font-size:11.5px;color:rgba(255,255,255,.82)}
+.fila-seta{font-size:22px;color:rgba(255,255,255,.7)}
+
+.fila-cabeca{
+  display:flex;align-items:center;gap:12px;margin-bottom:16px;
+}
+.voltar-fila{
+  width:38px;height:38px;border-radius:50%;border:1px solid var(--borda);
+  background:#fff;font-size:18px;color:var(--preto);cursor:pointer;
+  flex-shrink:0;font-family:inherit;
+}
+.fila-cabeca h1{margin:0;font-size:22px}
+.fila-eu{
+  margin-left:auto;font-size:11px;color:var(--cinza);font-weight:700;
+  text-transform:uppercase;letter-spacing:.06em;
+}
+.fila-culto{
+  font-size:12px;color:var(--cinza);margin-bottom:12px;
+}
+.fila-culto b{color:var(--preto)}
+
+.fila-card{
+  background:#fff;border:1px solid var(--borda);border-radius:13px;
+  padding:14px 16px;margin-bottom:8px;cursor:pointer;
+}
+.fila-card:active{background:#F7F6F4}
+.fila-card.pend{border-color:#E8C88F;background:#FFFDF8}
+.fila-nome{font-size:15px;font-weight:800;color:var(--preto)}
+.fila-sala{font-size:12px;color:var(--cinza);margin-top:2px}
+.fila-falta{font-size:11.5px;color:#8A5D00;font-weight:700;margin-top:6px}
+.fila-dica{font-size:12px;color:var(--cinza);line-height:1.5;margin:10px 2px}
+.fila-sep{
+  display:flex;align-items:center;gap:12px;margin:22px 0 14px;
+  color:var(--cinza);font-size:11px;text-transform:uppercase;
+  letter-spacing:.08em;font-weight:700;
+}
+.fila-sep::before,.fila-sep::after{
+  content:'';flex:1;height:1px;background:var(--borda);
+}
+.fila-novo{margin-bottom:8px}
+.fila-aviso{
+  background:#FFF8EC;border:1px solid #E8C88F;color:#7A5210;
+  border-radius:12px;padding:13px 15px;font-size:13px;font-weight:700;
+  line-height:1.45;margin:14px 0;
+}
+.fila-ficha{
+  background:#1D1D1B;color:#fff;border-radius:14px;padding:20px;
+  text-align:center;margin-bottom:18px;
+}
+.fila-ficha-nome{font-size:20px;font-weight:800}
+.fila-ficha-sala{font-size:12px;color:#B9B7B2;margin-top:3px}
+
+.fila-pronto{display:flex;align-items:center;gap:10px;margin:8px 0 18px}
+.fila-ok-ico{
+  width:34px;height:34px;border-radius:50%;background:#1E8E4E;
+  color:#fff;display:flex;align-items:center;justify-content:center;
+  font-size:19px;font-weight:800;
+}
+.fila-pronto-txt{font-size:16px;font-weight:800;color:#1E8E4E}
+
+.fila-cod{
+  background:#fff;border:1px solid var(--borda);border-radius:16px;
+  padding:26px 18px;text-align:center;margin-bottom:18px;
+}
+.fila-cod-nome{font-size:19px;font-weight:800;color:var(--preto)}
+.fila-cod-sala{font-size:12px;color:var(--cinza);margin-top:2px}
+.fila-cod-num{
+  font-size:52px;font-weight:800;letter-spacing:.12em;color:var(--azul);
+  margin:14px 0 6px;line-height:1;
+}
+.fila-cod-leg{font-size:11.5px;color:var(--cinza)}
+
+.fila-foto-cx{
+  width:100%;aspect-ratio:1/1;max-width:170px;margin:16px auto;
+  border:2px dashed var(--borda);border-radius:14px;background:#fff;
+  display:flex;align-items:center;justify-content:center;
+  cursor:pointer;overflow:hidden;text-align:center;
+}
+.fila-foto-cx.tem{border:0}
+.fila-foto-vazia{
+  font-size:12px;color:var(--cinza);font-weight:700;padding:16px;line-height:1.4;
+}
+.fila-foto{width:100%;height:100%;object-fit:cover;display:block}
+.fila-check{
+  display:flex;gap:10px;margin:14px 0 18px;font-size:12.5px;
+  line-height:1.45;color:var(--texto2);align-items:flex-start;
+}
+.fila-check input{margin-top:2px;width:18px;height:18px;flex-shrink:0}

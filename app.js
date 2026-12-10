@@ -1097,6 +1097,7 @@ function finalizarCadastro() {
       categoria: c.categoria,
       orientacao: c.orientacao,
       imagem: c.imagem,
+      foto: c.foto || '',            // vai junto: a criança já nasce completa
       autorizadosLista: JSON.stringify(c.autorizados || [])
     };
   });
@@ -1114,11 +1115,11 @@ function finalizarCadastro() {
     guardar(CHAVE_TEL, cad.telefone);
     guardar(CHAVE_FAM, r.familia);
 
-    // sobe as fotos que o responsável escolheu no cadastro
+    // a foto normalmente já foi no cadastro. Só reenvia se não foi.
     var envios = [];
     r.criados.forEach(function (criado, idx) {
       var doForm = cad.criancas[idx];
-      if (doForm && doForm.foto && criado.id) {
+      if (!criado.foto && doForm && doForm.foto && criado.id) {
         envios.push(postarComRetry('foto', { id: criado.id, foto: doForm.foto }, 3).catch(function () {}));
       }
     });
@@ -1174,20 +1175,13 @@ function ligarFoto(indice, aoMudar) {
   var caixa = document.querySelector('.foto-campo[data-foto-idx="' + indice + '"]');
   if (!caixa) return;
   caixa.onclick = function () {
-    var inp = document.createElement('input');
-    inp.type = 'file';
-    inp.accept = 'image/*';
-    inp.setAttribute('capture', 'user');
-    inp.onchange = function () {
-      var f = inp.files && inp.files[0];
-      if (!f) return;
-      comprimirFoto(f, 240, 0.55).then(function (dataUrl) {
-        if (aoMudar) aoMudar(dataUrl);
-      }).catch(function (e) {
+    // a camera abre dentro da pagina e devolve a foto ja comprimida
+    tirarFoto({ rotulo: 'Foto do rosto' })
+      .then(function (dataUrl) { if (aoMudar) aoMudar(dataUrl); })
+      .catch(function (e) {
+        if (/Cancelado/i.test(e.message)) return;
         aviso(e.message, true);
       });
-    };
-    inp.click();
   };
 }
 
@@ -1359,31 +1353,19 @@ function comprimirFoto(arquivo, largura, qualidade) {
 }
 
 function escolherFoto(idCrianca, aoTerminar) {
-  var inp = document.createElement('input');
-  inp.type = 'file';
-  inp.accept = 'image/*';
-  inp.setAttribute('capture', 'user');   // abre a câmera frontal no celular
+  var caixa = document.getElementById('msg');
 
-  inp.onchange = function () {
-    var f = inp.files && inp.files[0];
-    if (!f) return;
-
-    var caixa = document.getElementById('msg');
-    if (caixa) caixa.innerHTML = '<div class="aviso bom">Preparando a foto…</div>';
-
-    comprimirFoto(f, 240, 0.55)
-      .then(function (dataUrl) {
-        if (caixa) caixa.innerHTML = '<div class="aviso bom">Enviando a foto…</div>';
-        return postarComRetry('foto', { id: idCrianca, foto: dataUrl }, 3);
-      })
-      .then(function () {
-        if (caixa) caixa.innerHTML = '<div class="aviso bom">Foto salva.</div>';
-        if (aoTerminar) aoTerminar();
-      })
-      .catch(function (e) {
-        if (caixa) caixa.innerHTML = '<div class="aviso ruim">' + esc(e.message) + '</div>';
-      });
-  };
-
-  inp.click();
+  tirarFoto({ rotulo: 'Foto do rosto' })
+    .then(function (dataUrl) {
+      if (caixa) caixa.innerHTML = '<div class="aviso bom">Enviando a foto…</div>';
+      return postarComRetry('foto', { id: idCrianca, foto: dataUrl }, 3);
+    })
+    .then(function () {
+      if (caixa) caixa.innerHTML = '<div class="aviso bom">Foto salva.</div>';
+      if (aoTerminar) aoTerminar();
+    })
+    .catch(function (e) {
+      if (/Cancelado/i.test(e.message)) return;
+      if (caixa) caixa.innerHTML = '<div class="aviso ruim">' + esc(e.message) + '</div>';
+    });
 }

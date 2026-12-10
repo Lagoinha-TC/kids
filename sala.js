@@ -64,6 +64,37 @@ function chamar(acao, dados) {
     });
 }
 
+/* POST — usado para a foto, que é base64 e não cabe na URL. */
+function postar(acao, parametros) {
+  return fetch(API, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({ api: acao, parametros: parametros || {} })
+  })
+  .then(function (r) { return r.text(); })
+  .then(function (t) {
+    var o = JSON.parse(String(t).trim());
+    if (o && o.erro) throw new Error(o.erro);
+    return o;
+  });
+}
+
+/* A foto falhou 4 vezes em 50 sob carga; tenta de novo antes de desistir. */
+function postarComRetry(acao, parametros, tentativas) {
+  tentativas = tentativas || 3;
+  return new Promise(function (resolve, reject) {
+    var n = 0;
+    function tenta() {
+      n++;
+      postar(acao, parametros).then(resolve).catch(function (e) {
+        if (n >= tentativas) { reject(e); return; }
+        setTimeout(tenta, 700 * n);
+      });
+    }
+    tenta();
+  });
+}
+
 function guardar(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
 function ler(k, p) {
   try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : p; } catch (e) { return p; }
@@ -146,6 +177,18 @@ function telaSalas() {
   h += '</select>';
   h += '</div>';
 
+  h += '<button class="fila-btn" id="irFila">' +
+       '<span class="fila-ico">' +
+         '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" ' +
+         'stroke="currentColor" stroke-width="2" stroke-linecap="round">' +
+         '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>' +
+         '<circle cx="9" cy="7" r="4"/>' +
+         '<path d="M20 8v6M23 11h-6"/></svg>' +
+       '</span>' +
+       '<span class="fila-txt"><b>Receber na fila</b>' +
+       '<i>Check-in e cadastro de quem está chegando</i></span>' +
+       '<span class="fila-seta">›</span></button>';
+
   h += '<div class="sub">Qual classe você está atendendo?</div>';
 
   h += '<div class="salas">';
@@ -170,6 +213,8 @@ function telaSalas() {
     cultoEscolhido = sel.value;
     sel.onchange = function () { cultoEscolhido = sel.value; };
   }
+
+  document.getElementById('irFila').onclick = function () { telaFila(); };
 
   document.querySelectorAll('[data-sala]').forEach(function (b) {
     b.onclick = function () {
@@ -667,3 +712,288 @@ function abrir() {
 }
 
 abrir();
+
+/* ==========================================================
+   RECEBER NA FILA
+   O voluntário acha a família, faz o check-in e — se for
+   a primeira vez — faz o cadastro ali mesmo, com a foto.
+   ========================================================== */
+var filaAchados = [];
+var filaTimer = null;
+var filaTermo = '';
+
+function cabecaFila() {
+  return '<div class="fila-cabeca">' +
+    '<button class="voltar-fila" id="voltaFila">←</button>' +
+    '<div><div class="ola-rotulo">Recepção</div>' +
+    '<h1 class="ola">Fila</h1></div>' +
+    '<div class="fila-eu">' + esc(String(eu || '').split(' ')[0]) + '</div>' +
+    '</div>';
+}
+
+function telaFila() {
+  var h = cabecaFila();
+  h += '<div id="msg"></div>';
+  h += '<div class="fila-culto">Culto: <b>' + esc(cultoEscolhido || cultoSugerido || '—') + '</b></div>';
+
+  h += '<div class="painel-form">';
+  h += '<label for="buscaFila">Nome da criança</label>';
+  h += '<input id="buscaFila" type="search" autocomplete="off" ' +
+       'placeholder="Digite o nome…" value="' + esc(filaTermo) + '">';
+  h += '</div>';
+
+  h += '<div id="filaRes"></div>';
+
+  h += '<div class="fila-sep"><span>não achou?</span></div>';
+  h += '<button class="btn btn-azul fila-novo" id="filaNovo">' +
+       '+ Cadastrar criança nova</button>';
+
+  app.innerHTML = h;
+
+  document.getElementById('voltaFila').onclick = function () { telaSalas(); };
+  document.getElementById('filaNovo').onclick = function () { telaCadastroFila(''); };
+
+  var inp = document.getElementById('buscaFila');
+  inp.oninput = function () {
+    filaTermo = inp.value;
+    clearTimeout(filaTimer);
+    filaTimer = setTimeout(function () { buscarFila(filaTermo); }, 450);
+  };
+  inp.focus();
+  if (filaTermo.length >= 3) buscarFila(filaTermo);
+}
+
+function buscarFila(termo) {
+  var box = document.getElementById('filaRes');
+  if (!box) return;
+
+  if (String(termo || '').trim().length < 3) {
+    box.innerHTML = '<div class="fila-dica">Digite pelo menos 3 letras do nome.</div>';
+    return;
+  }
+
+  box.innerHTML = '<div class="carregando">Procurando…</div>';
+
+  chamar('buscarFila', { termo: termo }).then(function (r) {
+    filaAchados = r.achou || [];
+    if (!filaAchados.length) {
+      box.innerHTML = '<div class="fila-dica">Ninguém com esse nome. ' +
+        'Se for a primeira vez, use <b>Cadastrar criança nova</b>.</div>';
+      return;
+    }
+    var h = '';
+    filaAchados.forEach(function (c) {
+      var pend = (c.falta && c.falta.length);
+      h += '<div class="fila-card' + (pend ? ' pend' : '') + '" data-fila="' + esc(c.id) + '">';
+      h += '<div class="fila-nome">' + esc(nomeCurto(c.nome)) + '</div>';
+      h += '<div class="fila-sala">' + esc(c.sala) + (c.idade ? ' · ' + c.idade + ' ano' + (c.idade > 1 ? 's' : '') : '') + '</div>';
+      if (pend) {
+        h += '<div class="fila-falta">Falta a foto do rosto — toque para tirar agora</div>';
+      }
+      h += '</div>';
+    });
+    box.innerHTML = h;
+
+    document.querySelectorAll('[data-fila]').forEach(function (b) {
+      b.onclick = function () { abrirFila(b.getAttribute('data-fila')); };
+    });
+  }).catch(function (e) {
+    box.innerHTML = '<div class="erro-box">' + esc(e.message) + '</div>';
+  });
+}
+
+function abrirFila(id) {
+  var c = filaAchados.filter(function (x) { return x.id === id; })[0];
+  if (!c) return;
+
+  var h = cabecaFila();
+  h += '<div id="msg"></div>';
+  h += '<div class="fila-ficha">';
+  h += '<div class="fila-ficha-nome">' + esc(nomeCurto(c.nome)) + '</div>';
+  h += '<div class="fila-ficha-sala">' + esc(c.sala) + '</div>';
+  h += '</div>';
+
+  if (c.falta && c.falta.indexOf('foto') >= 0) {
+    h += '<div class="fila-aviso">Para fazer o check-in, precisa da foto do rosto.</div>';
+    h += '<button class="btn btn-azul" id="filaFoto">Tirar a foto agora</button>';
+    h += '<button class="btn btn-claro" id="filaVolta">← Voltar</button>';
+    app.innerHTML = h;
+    document.getElementById('filaVolta').onclick = function () { telaFila(); };
+    document.getElementById('filaFoto').onclick = function () {
+      tirarFoto({ rotulo: 'Foto do rosto' }).then(function (dataUrl) {
+        return postarComRetry('foto', { id: c.id, foto: dataUrl }, 3);
+      }).then(function () {
+        aviso('Foto salva. Fazendo o check-in…');
+        fazerCheckinFila(c.id);
+      }).catch(function (e) {
+        if (!/Cancelado/i.test(e.message)) aviso(e.message, true);
+      });
+    };
+    return;
+  }
+
+  // pede o WhatsApp do dia: obrigatório e prevalece sobre o do cadastro
+  h += '<div class="painel-form">';
+  h += '<label for="filaTel">WhatsApp de hoje</label>';
+  h += '<input id="filaTel" type="tel" inputmode="numeric" placeholder="(35) 99999-9999">';
+  h += '<div class="fila-dica">Serve para chamar o responsável se precisar.</div>';
+  h += '</div>';
+  h += '<button class="btn btn-azul" id="filaOk">Fazer check-in</button>';
+  h += '<button class="btn btn-claro" id="filaVolta">← Voltar</button>';
+
+  app.innerHTML = h;
+
+  var tel = document.getElementById('filaTel');
+  tel.oninput = function () {
+    var v = soDigitos(tel.value).slice(0, 11);
+    tel.value = bonito(v);
+  };
+  tel.focus();
+
+  document.getElementById('filaVolta').onclick = function () { telaFila(); };
+  document.getElementById('filaOk').onclick = function () {
+    var t = soDigitos(tel.value);
+    if (t.length < 10) { aviso('Informe o WhatsApp com DDD.', true); return; }
+    fazerCheckinFila(c.id, t);
+  };
+}
+
+function fazerCheckinFila(id, telefone) {
+  var botao = document.getElementById('filaOk');
+  if (botao) { botao.disabled = true; botao.textContent = 'Registrando…'; }
+
+  var par = { id: id, culto: cultoEscolhido || cultoSugerido };
+  if (telefone) par.telefone = telefone;
+
+  chamar('checkin', par).then(function (r) {
+    telaFilaPronto(r);
+  }).catch(function (e) {
+    if (botao) { botao.disabled = false; botao.textContent = 'Fazer check-in'; }
+    aviso(e.message, true);
+  });
+}
+
+function telaFilaPronto(r) {
+  var h = cabecaFila();
+  h += '<div class="fila-pronto">';
+  h += '<div class="fila-ok-ico">✓</div>';
+  h += '<div class="fila-pronto-txt">Check-in feito</div>';
+  h += '</div>';
+
+  h += '<div class="fila-cod">';
+  h += '<div class="fila-cod-nome">' + esc(nomeCurto(r.nome)) + '</div>';
+  h += '<div class="fila-cod-sala">' + esc(r.sala) + '</div>';
+  h += '<div class="fila-cod-num">' + esc(r.codigo) + '</div>';
+  h += '<div class="fila-cod-leg">Mostre este código ao responsável</div>';
+  h += '</div>';
+
+  h += '<button class="btn btn-azul" id="filaOutro">Receber outra criança</button>';
+  h += '<button class="btn btn-claro" id="filaSair">← Voltar às salas</button>';
+
+  app.innerHTML = h;
+
+  document.getElementById('filaOutro').onclick = function () {
+    filaTermo = '';
+    telaFila();
+  };
+  document.getElementById('filaSair').onclick = function () { telaSalas(); };
+}
+
+/* ---------- cadastro feito na fila ---------- */
+var cf = null;
+
+function telaCadastroFila(nomeInicial) {
+  cf = { nome: nomeInicial || '', nascimento: '', responsavel: '', telefone: '', foto: '' };
+
+  var h = cabecaFila();
+  h += '<div id="msg"></div>';
+  h += '<div class="sub">Cadastro rápido — a criança já sai com o check-in feito.</div>';
+
+  h += '<div class="painel-form">';
+  h += '<label for="cfNome">Nome completo da criança</label>';
+  h += '<input id="cfNome" type="text" autocomplete="off" value="' + esc(cf.nome) + '">';
+  h += '<label for="cfNasc" style="margin-top:14px">Data de nascimento</label>';
+  h += '<input id="cfNasc" type="date">';
+  h += '</div>';
+
+  h += '<div class="painel-form">';
+  h += '<label for="cfResp">Nome do responsável</label>';
+  h += '<input id="cfResp" type="text" autocomplete="off">';
+  h += '<label for="cfTel" style="margin-top:14px">WhatsApp do responsável</label>';
+  h += '<input id="cfTel" type="tel" inputmode="numeric" placeholder="(35) 99999-9999">';
+  h += '</div>';
+
+  h += '<div class="panpel-form"></div>';
+  h += '<div class="fila-foto-cx" id="cfFotoCx">';
+  h += '<div class="fila-foto-vazia">Toque para tirar a foto do rosto</div>';
+  h += '</div>';
+  h += '<div class="fila-dica">A foto é obrigatória e fica comprimida automaticamente.</div>';
+
+  h += '<label class="fila-check"><input type="checkbox" id="cfImg">';
+  h += '<span>Autorizo o uso da imagem nas atividades da igreja</span></label>';
+
+  h += '<button class="btn btn-azul" id="cfOk">Salvar e fazer check-in</button>';
+  h += '<button class="btn btn-claro" id="cfVolta">← Voltar</button>';
+
+  app.innerHTML = h;
+
+  var tel = document.getElementById('cfTel');
+  tel.oninput = function () {
+    tel.value = bonito(soDigitos(tel.value).slice(0, 11));
+  };
+
+  podeTirarFoto();
+  function podeTirarFoto() {
+    document.getElementById('cfFotoCx').onclick = function () {
+      tirarFoto({ rotulo: 'Foto do rosto' }).then(function (dataUrl) {
+        cf.foto = dataUrl;
+        var cx = document.getElementById('cfFotoCx');
+        cx.innerHTML = '<img class="fila-foto" src="' + dataUrl + '" alt="">';
+        cx.classList.add('tem');
+      }).catch(function (e) {
+        if (!/Cancelado/i.test(e.message)) aviso(e.message, true);
+      });
+    };
+  }
+
+  document.getElementById('cfVolta').onclick = function () { telaFila(); };
+  document.getElementById('cfOk').onclick = function () { salvarCadastroFila(); };
+}
+
+function salvarCadastroFila() {
+  var nome = document.getElementById('cfNome').value.trim();
+  var nasc = document.getElementById('cfNasc').value;
+  var resp = document.getElementById('cfResp').value.trim();
+  var tel = soDigitos(document.getElementById('cfTel').value);
+  var img = document.getElementById('cfImg').checked;
+
+  if (nome.split(/\s+/).length < 2) { aviso('Informe o nome completo da criança.', true); return; }
+  if (!nasc) { aviso('Informe a data de nascimento.', true); return; }
+  if (!resp) { aviso('Informe o nome do responsável.', true); return; }
+  if (tel.length < 10) { aviso('Informe o WhatsApp com DDD.', true); return; }
+  if (!cf.foto) { aviso('A foto do rosto é obrigatória.', true); return; }
+  if (!img) { aviso('É preciso autorizar (ou não) o uso da imagem.', true); return; }
+
+  var b = document.getElementById('cfOk');
+  b.disabled = true; b.textContent = 'Salvando…';
+
+  chamar('cadastrar', {
+    responsavel: resp, telefone: tel,
+    parentesco: 'Responsável', ciencia: 'Sim', lgpd: 'Sim',
+    visitante: 'Sim',
+    filhos: JSON.stringify([{
+      nome: nome, nascimento: nasc,
+      imagem: 'Sim', foto: cf.foto
+    }])
+  }).then(function (r) {
+    var id = r.criados[0].id;
+    return chamar('checkin', {
+      id: id, telefone: tel, culto: cultoEscolhido || cultoSugerido
+    });
+  }).then(function (r) {
+    telaFilaPronto(r);
+  }).catch(function (e) {
+    b.disabled = false; b.textContent = 'Salvar e fazer check-in';
+    aviso(e.message, true);
+  });
+}

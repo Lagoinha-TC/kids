@@ -220,6 +220,7 @@ function rotear(acao, p) {
     case 'cadastrar':        return cadastrar(p);
 
     /* culto */
+    case 'buscarFila':    return buscarNaFila(p);
     case 'checkin':       return fazerCheckin(p);
     case 'checkinVarias': return checkinVarias(p);
     case 'checkout':      return fazerCheckout(p);
@@ -978,6 +979,9 @@ function cadastrar(p) {
     var f = filhos[i];
     var v = validarFilho(f);
 
+    // foto que veio junto (vem do celular já comprimida)
+    var fotoDeste = String(f.foto || '').trim();
+
     // já existe nesta família? (mesmo nome e mesma data) -> não duplica
     var jaTem = existentes.filter(function (c) {
       return c.familia === idFamilia &&
@@ -1025,9 +1029,16 @@ function cadastrar(p) {
       }
     });
 
+    // grava a foto na hora, para o cadastro já nascer completo
+    var fotoOk = false;
+    if (fotoDeste) {
+      try { salvarFoto({ id: id, foto: fotoDeste }); fotoOk = true; } catch (e) { fotoOk = false; }
+    }
+
     criados.push({
       id: id, nome: v.nome, sala: salaDaIdade(v.idade),
-      idade: v.idade, codigo: codigo, familia: idFamilia
+      idade: v.idade, codigo: codigo, familia: idFamilia,
+      foto: fotoOk
     });
   }
 
@@ -1166,6 +1177,47 @@ function entrar(p) {
     criancas: filhos.map(function (c) {
       return { id: c.id, nome: c.nome, sala: c.sala, idade: c.idade };
     })
+  };
+}
+
+/* Busca para a recepção (fila).
+ * Devolve o mínimo para reconhecer a criança: nome, sala, idade.
+ * Nunca devolve telefone, endereço, alergia nem foto.
+ */
+function buscarNaFila(p) {
+  var termo = normalizar(p.termo || '');
+  if (termo.length < 3) return { achou: [], precisaMais: true };
+
+  var fotos = mapaFotos();
+  var todas = lerCriancas().filter(function (c) { return c.ativo !== false; });
+
+  var achou = todas.filter(function (c) {
+    var n = normalizar(c.nome);
+    if (n.indexOf(termo) === 0) return true;
+    // também acha pelo começo de cada nome: "julia souza"
+    return n.split(' ').some(function (pedaco) { return pedaco.indexOf(termo) === 0; });
+  });
+
+  achou.sort(function (a, b) {
+    var na = normalizar(a.nome), nb = normalizar(b.nome);
+    var ia = na.indexOf(termo) === 0 ? 0 : 1;
+    var ib = nb.indexOf(termo) === 0 ? 0 : 1;
+    if (ia !== ib) return ia - ib;
+    return na < nb ? -1 : 1;
+  });
+
+  return {
+    achou: achou.slice(0, 12).map(function (c) {
+      return {
+        id: c.id,
+        nome: c.nome,
+        sala: c.sala,
+        idade: c.idade,
+        foto: !!fotos[c.id],
+        falta: pendenciasDoCadastro(c, fotos)
+      };
+    }),
+    total: achou.length
   };
 }
 
