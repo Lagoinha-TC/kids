@@ -136,7 +136,7 @@ function telaInicio() {
   var h = '';
 
   h += '<div class="hero">';
-  h += '<p class="hero-sub">Bem-vindo! A partir de agora não é mais uma faixa branca.</p>';
+  h += '<p class="hero-sub">Bem-vindo! Faça o check-in do seu filho antes do culto.</p>';
   h += '</div>';
   h += '<div id="msg"></div>';
 
