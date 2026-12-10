@@ -247,7 +247,16 @@ function telaSalas() {
 }
 
 /* ---------- 3. a sala ---------- */
+function registrarMinhaPresencaNaAula() {
+  if (!eu || !salaAtual) return;
+  chamar('aula', {
+    sala: salaAtual, culto: cultoEscolhido || cultoSugerido,
+    voluntarios: eu, funcoes: eu + '=' + (funcaoAtual || '')
+  }).catch(function () {});
+}
+
 function telaSala() {
+  registrarMinhaPresencaNaAula();
   app.innerHTML = '<div class="carregando">Carregando…</div>';
   chamar('sala', { sala: salaAtual, culto: cultoEscolhido || cultoSugerido || '' })
     .then(pintarSala)
@@ -542,7 +551,14 @@ function montarBlocoAula(r) {
   }
 
   function gravar() {
-    chamar('aula', { sala: r.sala, culto: culto, voluntarios: atuais.join(';') })
+    // manda a função de cada um (Meire=Apoio;Ana=Discipulador)
+    var funcoes;
+    try { funcoes = JSON.parse(localStorage.getItem('kids.vol.funcoes') || '{}'); } catch (e) { funcoes = {}; }
+    if (eu && funcaoAtual) funcoes[eu] = funcaoAtual;
+    try { localStorage.setItem('kids.vol.funcoes', JSON.stringify(funcoes)); } catch (e) {}
+    var pares = atuais.map(function (n) { return n + '=' + (funcoes[n] || ''); }).join(';');
+
+    chamar('aula', { sala: r.sala, culto: culto, voluntarios: atuais.join(';'), funcoes: pares })
       .then(function () { pinta(); })
       .catch(function (e) { aviso(e.message, true); });
   }
