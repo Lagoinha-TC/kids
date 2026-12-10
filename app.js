@@ -1,43 +1,41 @@
 /* ==========================================================
-   Kids — LAGOINHA TRÊS CORAÇÕES
-   TELA DO RESPONSÁVEL (o pai)
+   LAGOINHA KIDS — PAIS E RESPONSÁVEIS
+   ----------------------------------------------------------
+   Lagoinha Três Corações · Ministério Kids
 
-   Dois caminhos na porta:
-     A) A CRIANÇA JÁ TEM CADASTRO
-        o pai escolhe o nome dela -> confirma o WhatsApp do dia
-        -> sai o código
-     B) É A PRIMEIRA VEZ
-        nome completo da criança + nome completo do pai
-        + WhatsApp -> cadastra e já faz o check-in
+   Tela 1: dois caminhos (já sou cadastrado · sou visitante)
+   Tela 2: cadastro em etapas (responsive · visitante)
+   Tela 3: área da família (check-in, check-out, códigos, edição)
    ========================================================== */
 
 var API = (typeof KIDS_API !== 'undefined') ? KIDS_API : '';
 var CHAVE_TEL = 'kids.pai.telefone';
-var CHAVE_NOME = 'kids.pai.nome';
+var CHAVE_FAM = 'kids.pai.familia';
+var CHAVE_COD = 'kids.pai.codigo';
 
 var app = document.getElementById('app');
-var telaAtual = '';
 var cultos = ['Culto Fé', 'Família Manhã', 'Família Noite', 'Outro'];
 var cultoSugerido = '';
 var cultoEscolhido = '';
-var criancaEmFoco = '';
 
-/* ---------- auxiliares ---------- */
+/* estado do cadastro em etapas */
+var cad = null;
+
+/* ==========================================================
+   AUXILIARES
+   ========================================================== */
 function esc(s) {
   return String(s == null ? '' : s)
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
-
 function soDigitos(t) { return String(t || '').replace(/\D/g, ''); }
-
 function bonito(t) {
   var d = soDigitos(t);
   if (d.length === 11) return '(' + d.slice(0, 2) + ') ' + d.slice(2, 7) + '-' + d.slice(7);
   if (d.length === 10) return '(' + d.slice(0, 2) + ') ' + d.slice(2, 6) + '-' + d.slice(6);
   return d;
 }
-
 function chamar(acao, dados) {
   var qs = 'api=' + encodeURIComponent(acao);
   if (dados) {
@@ -46,358 +44,50 @@ function chamar(acao, dados) {
     });
   }
   qs += '&t=' + Date.now();
-
   return fetch(API + '?' + qs, { method: 'GET', cache: 'no-store' })
     .then(function (r) { return r.text(); })
-    .then(function (texto) {
-      var o = JSON.parse(String(texto).trim());
+    .then(function (t) {
+      var o = JSON.parse(String(t).trim());
       if (o && o.erro) throw new Error(o.erro);
       return o;
     });
 }
-
-function guardar(chave, valor) { try { localStorage.setItem(chave, JSON.stringify(valor)); } catch (e) {} }
-function ler(chave, padrao) {
-  try { var v = localStorage.getItem(chave); return v ? JSON.parse(v) : padrao; } catch (e) { return padrao; }
+function guardar(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+function ler(k, p) {
+  try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : p; } catch (e) { return p; }
 }
-
+function limpar() {
+  try { localStorage.removeItem(CHAVE_FAM); localStorage.removeItem(CHAVE_COD); } catch (e) {}
+}
 function aviso(msg, erro) {
-  var caixa = document.getElementById('msg');
-  if (!caixa) return;
-  caixa.innerHTML = '<div class="aviso ' + (erro ? 'ruim' : 'bom') + '">' + esc(msg) + '</div>';
-  caixa.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  var c = document.getElementById('msg');
+  if (!c) return;
+  c.innerHTML = '<div class="aviso ' + (erro ? 'ruim' : 'bom') + '">' + esc(msg) + '</div>';
+  c.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
-
 function hojeISO() {
   var d = new Date();
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 }
-
-function hojeTxt() {
-  var d = new Date();
-  return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + '/' + d.getFullYear();
-}
-
 function nomeDia(d) {
   return ['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'][d.getDay()];
 }
-
 function cultoLocal() {
   var d = new Date(), dia = d.getDay(), h = d.getHours();
   if (dia === 0) return h < 13 ? 'Família Manhã' : 'Família Noite';
   if (dia === 3) return 'Culto Fé';
-  return 'Outro';   // sábado (Legacy) não tem Kids
+  return 'Outro';
 }
-
-function carregarCultos() {
-  cultoSugerido = cultoLocal();
-  return chamar('cultos').then(function (r) {
-    if (r.cultos && r.cultos.length) cultos = r.cultos;
-    if (r.sugerido) cultoSugerido = r.sugerido;
-    return r;
-  }).catch(function () { return null; });
-}
-
-function irPara(tela) {
-  telaAtual = tela;
-  location.hash = tela;
-  if (tela === 'inicio') telaInicio();
-  else if (tela === 'novo') telaNovo();
-  else if (tela === 'filhos') telaFilhos();
-}
-
-/* ---------- bloco de culto (usado nas 3 telas) ---------- */
-function blocoCulto() {
-  var h = '';
-  h += '<div class="painel-form bloco-culto">';
-  h += '<div class="dia-hoje">' + esc(nomeDia(new Date())) + '</div>';
-  h += '<label for="selCulto">Culto de hoje</label>';
-  h += '<select id="selCulto">';
-  cultos.forEach(function (c) {
-    var sel = (c === cultoEscolhido || (!cultoEscolhido && c === cultoSugerido)) ? ' selected' : '';
-    h += '<option value="' + esc(c) + '"' + sel + '>' + esc(c) + '</option>';
-  });
-  h += '</select>';
-  h += '</div>';
-  return h;
-}
-
-function ligarCulto() {
-  var sel = document.getElementById('selCulto');
-  if (!sel) return;
-  cultoEscolhido = sel.value;
-  sel.onchange = function () { cultoEscolhido = sel.value; };
-}
-
-/* ==========================================================
-   1. INÍCIO — dois caminhos
-   ========================================================== */
-function telaInicio() {
-  var h = '';
-
-  h += '<div class="hero">';
-  h += '<p class="hero-sub">Bem-vindo! Faça o check-in do seu filho antes do culto.</p>';
-  h += '</div>';
-  h += '<div id="msg"></div>';
-
-  h += '<button class="caminho" id="jaTem">' +
-       '<span class="caminho-ico">=</span>' +
-       '<span class="caminho-txt">' +
-       '<span class="caminho-tit">A criança já tem cadastro</span>' +
-       '<span class="caminho-sub">Escolho o nome dela e confirmo meu WhatsApp</span>' +
-       '</span></button>';
-
-  h += '<button class="caminho" id="primeiraVez">' +
-       '<span class="caminho-ico">+</span>' +
-       '<span class="caminho-txt">' +
-       '<span class="caminho-tit">É a primeira vez</span>' +
-       '<span class="caminho-sub">Cadastro da criança e do pai, e já faz o check-in</span>' +
-       '</span></button>';
-
-  h += '<p class="rodape-inicio">Lagoinha Três Corações · Ministério Kids</p>';
-
-  app.innerHTML = h;
-
-  document.getElementById('jaTem').onclick = telaJaTem;
-  document.getElementById('primeiraVez').onclick = function () { irPara('novo'); };
-}
-
-/* ==========================================================
-   2-A. JÁ TEM CADASTRO — escolhe o nome
-   ========================================================== */
-function telaJaTem() {
-  var h = '';
-
-  h += '<div class="cabeca-volta"><button class="btn-volta" id="volta">‹</button>' +
-       '<span class="cabeca-tit">Já tem cadastro</span></div>';
-
-  h += blocoCulto();
-  h += '<div id="msg"></div>';
-
-  h += '<div class="painel-form">';
-  h += '<label for="busca">Nome da criança</label>';
-  h += '<input id="busca" placeholder="Digite o nome e escolha na lista" autocomplete="off" autofocus>';
-  h += '<div class="sugestoes" id="sugestoes"></div>';
-  h += '</div>';
-
-  h += '<a class="voltar" href="#" id="voltaLink">← Voltar</a>';
-
-  app.innerHTML = h;
-  ligarCulto();
-
-  document.getElementById('volta').onclick = function () { irPara('inicio'); };
-  document.getElementById('voltaLink').onclick = function (e) { e.preventDefault(); irPara('inicio'); };
-
-  var campo = document.getElementById('busca');
-  var caixa = document.getElementById('sugestoes');
-  var timer = null;
-
-  function procurar() {
-    var q = campo.value.trim();
-    if (q.length < 2) { caixa.innerHTML = ''; return; }
-    caixa.innerHTML = '<div class="carregando-mini">Procurando…</div>';
-
-    chamar('nomes', { q: q }).then(function (r) {
-      if (!r.pessoas || !r.pessoas.length) {
-        caixa.innerHTML = '<div class="sug-vazio">Nenhuma criança com esse nome.<br>' +
-          'Se for a primeira vez, use a outra opção na tela inicial.</div>';
-        return;
-      }
-      caixa.innerHTML = r.pessoas.map(function (p) {
-        return '<button class="sug" data-id="' + esc(p.id) + '" data-nome="' + esc(p.nome) + '">' +
-               '<span class="sug-nome">' + esc(p.nome) + '</span>' +
-               '<span class="sug-info">' + esc(p.sala || '') +
-               (p.idade !== null && p.idade !== undefined ? ' · ' + p.idade + ' anos' : '') +
-               '</span></button>';
-      }).join('');
-
-      caixa.querySelectorAll('[data-id]').forEach(function (b) {
-        b.onclick = function () {
-          criancaEmFoco = b.getAttribute('data-id');
-          telaConfirmar(b.getAttribute('data-nome'));
-        };
-      });
-    }).catch(function (e) {
-      caixa.innerHTML = '<div class="sug-vazio">' + esc(e.message) + '</div>';
-    });
-  }
-
-  campo.oninput = function () {
-    clearTimeout(timer);
-    timer = setTimeout(procurar, 350);
-  };
-  campo.onkeydown = function (ev) {
-    if (ev.key === 'Enter') { clearTimeout(timer); procurar(); }
-  };
-  campo.focus();
-}
-
-/* ==========================================================
-   2-B. CONFIRMA O WHATSAPP E GERA O CÓDIGO
-   ========================================================== */
-function telaConfirmar(nome) {
-  var h = '';
-  var nomeCurto = String(nome || '').split(' ')[0];
-
-  h += '<div class="cabeca-volta"><button class="btn-volta" id="volta">‹</button>' +
-       '<span class="cabeca-tit">Confirmar</span></div>';
-  h += '<div id="msg"></div>';
-
-  h += '<div class="painel-form">';
-  h += '<div class="conf-nome">' + esc(nome) + '</div>';
-  h += '<div class="conf-sub">Confirme seu WhatsApp para o check-in de hoje. ' +
-       'É por ele que vamos falar com você se acontecer algo.</div>';
-  h += '<label for="tel">Seu WhatsApp</label>';
-  h += '<input id="tel" type="tel" inputmode="tel" placeholder="(00) 00000-0000">';
-  h += '<div class="acoes-form">' +
-       '<button class="btn btn-azul" id="confirmar">Confirmar e gerar código</button>' +
-       '</div>';
-  h += '</div>';
-
-  app.innerHTML = h;
-
-  document.getElementById('volta').onclick = telaJaTem;
-  var campo = document.getElementById('tel');
-  campo.focus();
-
-  document.getElementById('confirmar').onclick = function () {
-    var tel = soDigitos(campo.value);
-    if (tel.length < 10) return aviso('Informe o WhatsApp com DDD.', true);
-    guardar(CHAVE_TEL, tel);
-    fazerCheckin(criancaEmFoco, tel, nome);
-  };
-}
-
-function fazerCheckin(id, tel, nome) {
-  var b = document.getElementById('confirmar');
-  if (b) { b.disabled = true; b.textContent = 'Registrando…'; }
-
-  var culto = cultoEscolhido || cultoSugerido || 'Outro';
-
-  chamar('checkin', { id: id, telefone: tel, culto: culto }).then(function (r) {
-    telaCodigo(r, nome);
-  }).catch(function (e) {
-    aviso(e.message, true);
-    if (b) { b.disabled = false; b.textContent = 'Confirmar e gerar código'; }
-  });
-}
-
-/* tela do código, grande, com botão de retirar */
-function telaCodigo(r, nome) {
-  var h = '';
-  h += '<div class="tela-codigo">';
-  h += '<div class="cod-kicker">Check-in feito</div>';
-  h += '<div class="cod-nome">' + esc(nome || r.nome || '') + '</div>';
-  h += '<div class="cod-sala">' + esc(r.sala || '') + '</div>';
-  h += '<div class="cod-grande">' + esc(r.codigo) + '</div>';
-  h += '<div class="cod-legenda">Mostre este código para retirar a criança</div>';
-  h += '<button class="btn btn-amarelo" id="retirar">Retirar agora</button>';
-  h += '<a class="voltar" href="#" id="outro">← Fazer outro check-in</a>';
-  h += '</div>';
-  h += '<div id="msg"></div>';
-
-  app.innerHTML = h;
-
-  document.getElementById('retirar').onclick = function () {
-    if (!confirm('Confirmar a retirada?')) return;
-    this.disabled = true;
-    this.textContent = 'Registrando…';
-    var bt = this;
-    chamar('checkout', { id: r.id || criancaEmFoco }).then(function (o) {
-      app.querySelector('.tela-codigo').innerHTML =
-        '<div class="cod-kicker">Retirado</div>' +
-        '<div class="cod-nome">' + esc(nome || r.nome || '') + '</div>' +
-        '<div class="cod-grande apagado">' + esc(r.codigo) + '</div>' +
-        '<div class="cod-legenda">Saída registrada às ' + esc(o.hora) + '.</div>';
-      aviso('Tudo certo. Bom culto!', false);
-    }).catch(function (e) {
-      bt.disabled = false;
-      bt.textContent = 'Retirar agora';
-      aviso(e.message, true);
-    });
-  };
-
-  document.getElementById('outro').onclick = function (e) {
-    e.preventDefault();
-    irPara('inicio');
-  };
-}
-
-/* ==========================================================
-   3. PRIMEIRA VEZ — nome da criança + nome do pai + WhatsApp
-   ========================================================== */
-function telaNovo() {
-  var h = '';
-  var tel = ler(CHAVE_TEL, '');
-
-  h += '<div class="cabeca-volta"><button class="btn-volta" id="volta">‹</button>' +
-       '<span class="cabeca-tit">Primeira vez</span></div>';
-
-  h += blocoCulto();
-  h += '<div id="msg"></div>';
-
-  h += '<div class="painel-form">';
-  h += '<label for="nomeCrianca">Nome completo da criança</label>' +
-       '<input id="nomeCrianca" placeholder="Nome e sobrenome" autocomplete="off">';
-
-  h += '<label for="nasc">Data de nascimento</label>' +
-       '<input id="nasc" type="date" max="' + hojeISO() + '">' +
-       '<div class="idade-calc" id="idadeCalc"></div>';
-
-  h += '<label for="nomePai">Nome do responsável <span class="opc">opcional</span></label>' +
-       '<input id="nomePai" placeholder="Quem está trazendo hoje" autocomplete="name">';
-
-  h += '<label for="tel">WhatsApp do pai</label>' +
-       '<input id="tel" type="tel" inputmode="tel" placeholder="(00) 00000-0000" value="' +
-       esc(tel ? bonito(tel) : '') + '">';
-
-  h += '<label for="nec">Alergia ou cuidado especial</label>' +
-       '<textarea id="nec" rows="2" placeholder="Opcional — ex.: alergia a amendoim, usa bombinha"></textarea>';
-
-  h += '<div class="bloco-imagem">' +
-       '<div class="img-tit">Autorização para uso de imagem <span class="obrig">obrigatório</span></div>' +
-       '<p class="img-txt">Durante as atividades do Ministério Kids fazemos fotos e vídeos para registrar e divulgar o que acontece na igreja. As imagens são usadas apenas nas redes sociais e no material institucional da Igreja Batista da Lagoinha em Três Corações, sem fins comerciais.</p>' +
-       '<label class="img-pergunta">Autoriza o uso da imagem da criança?</label>' +
-       '<div class="img-opcoes">' +
-       '<label class="opt"><input type="radio" name="img" value="Sim"> Sim, autorizo</label>' +
-       '<label class="opt"><input type="radio" name="img" value="Não"> Não autorizo</label>' +
-       '</div></div>';
-
-  h += '<div class="acoes-form">' +
-       '<button class="btn btn-azul" id="salvar">Cadastrar e fazer check-in</button>' +
-       '</div>';
-  h += '</div>';
-
-  h += '<a class="voltar" href="#" id="voltaLink">← Voltar</a>';
-
-  app.innerHTML = h;
-  ligarCulto();
-
-  document.getElementById('volta').onclick = function () { irPara('inicio'); };
-  document.getElementById('voltaLink').onclick = function (e) { e.preventDefault(); irPara('inicio'); };
-
-  var nasc = document.getElementById('nasc');
-  nasc.onchange = function () {
-    var idade = calcularIdade(nasc.value);
-    var alvo = document.getElementById('idadeCalc');
-    if (idade === null) { alvo.textContent = ''; return; }
-    alvo.innerHTML = '<b>' + idade + ' ano' + (idade === 1 ? '' : 's') + '</b> · sala <b>' + salaDaIdade(idade) + '</b>';
-  };
-
-  document.getElementById('salvar').onclick = salvarNovo;
-}
-
-function calcularIdade(iso) {
+function idadeEm(iso) {
   if (!iso) return null;
   var p = iso.split('-');
-  var nasc = new Date(+p[0], +p[1] - 1, +p[2]);
-  var hoje = new Date();
-  var a = hoje.getFullYear() - nasc.getFullYear();
-  var m = hoje.getMonth() - nasc.getMonth();
-  if (m < 0 || (m === 0 && hoje.getDate() < nasc.getDate())) a--;
+  var n = new Date(+p[0], +p[1] - 1, +p[2]);
+  var h = new Date();
+  var a = h.getFullYear() - n.getFullYear();
+  var m = h.getMonth() - n.getMonth();
+  if (m < 0 || (m === 0 && h.getDate() < n.getDate())) a--;
   return a >= 0 ? a : null;
 }
-
 function salaDaIdade(i) {
   if (i === null) return '';
   if (i < 3) return 'Abaixo de 3 anos';
@@ -406,116 +96,964 @@ function salaDaIdade(i) {
   if (i <= 13) return 'Link';
   return 'Acima de 13 anos';
 }
-
-function salvarNovo() {
-  var b = document.getElementById('salvar');
-
-  var nomeCrianca = document.getElementById('nomeCrianca').value.trim();
-  var nasc = document.getElementById('nasc').value;
-  var nomePai = document.getElementById('nomePai').value.trim();
-  var tel = soDigitos(document.getElementById('tel').value);
-  var nec = document.getElementById('nec').value.trim();
-  var img = document.querySelector('input[name="img"]:checked');
-
-  if (!nomeCrianca) return aviso('Informe o nome completo da criança.', true);
-  if (!nasc) return aviso('Informe a data de nascimento.', true);
-  if (tel.length < 10) return aviso('Informe o WhatsApp com DDD.', true);
-  if (!img) return aviso('Escolha se autoriza o uso da imagem.', true);
-
-  b.disabled = true;
-  b.textContent = 'Cadastrando…';
-
-  var filho = {
-    nome: nomeCrianca,
-    nascimento: nasc,
-    sexo: '',
-    necessidade: nec,
-    autorizados: '',
-    imagem: img.value,
-    responsavel: nomePai,
-    telefone: tel
-  };
-
-  chamar('cadastrar', { responsavel: nomePai, telefone: tel, filhos: JSON.stringify([filho]) })
-    .then(function (r) {
-      guardar(CHAVE_TEL, tel);
-      guardar(CHAVE_NOME, nomePai);
-
-      var id = (r.criados && r.criados[0] && r.criados[0].id) ? r.criados[0].id : '';
-      if (!id) throw new Error('Cadastro feito, mas não consegui identificar a criança.');
-
-      var culto = cultoEscolhido || cultoSugerido || 'Outro';
-      return chamar('checkin', { id: id, telefone: tel, culto: culto })
-        .then(function (c) { telaCodigo(c, nomeCrianca); });
-    })
-    .catch(function (e) {
-      aviso(e.message, true);
-      b.disabled = false;
-      b.textContent = 'Cadastrar e fazer check-in';
-    });
+function carregarCultos() {
+  cultoSugerido = cultoLocal();
+  return chamar('cultos').then(function (r) {
+    if (r.cultos && r.cultos.length) cultos = r.cultos;
+    if (r.sugerido) cultoSugerido = r.sugerido;
+  }).catch(function () {});
 }
 
-/* ---------- tela "meus filhos" (quem já é de casa) ---------- */
-function telaFilhos() {
-  app.innerHTML = '<div class="carregando">Carregando…</div>';
-  var tel = ler(CHAVE_TEL, '');
-  if (!tel) { irPara('inicio'); return; }
-
-  chamar('buscar', { telefone: tel }).then(pintarFilhos).catch(function (e) {
-    app.innerHTML = '<div class="erro-box">' + esc(e.message) + '</div>' +
-      '<a class="voltar" href="#inicio">← Voltar</a>';
-  });
-}
-
-function pintarFilhos(r) {
-  var nome = ler(CHAVE_NOME, '');
+/* ==========================================================
+   TELA 1 — DOIS CAMINHOS
+   ========================================================== */
+function telaInicio() {
   var h = '';
-
-  h += '<div class="ola-bloco">';
-  h += '<div class="ola-rotulo">Meus filhos</div>';
-  h += '<h1 class="ola">' + (nome ? 'Olá, ' + esc(String(nome).split(' ')[0]) : 'Olá') + '</h1>';
+  h += '<div class="hero">';
+  h += '<h1 class="hero-tit">Bem-vindo ao Lagoinha Kids</h1>';
+  h += '<p class="hero-sub">Faça o check-in do seu filho antes do culto. É rápido.</p>';
   h += '</div>';
   h += '<div id="msg"></div>';
 
-  r.criancas.forEach(function (c) {
-    var classe = c.saida ? 'fora' : (c.presente ? 'dentro' : 'novo');
-    h += '<div class="cartao ' + classe + '">';
-    h += '<div class="cartao-topo"><div>';
-    h += '<div class="cartao-nome">' + esc(c.nome) + '</div>';
-    h += '<div class="sala-info">' + esc(c.sala) +
-         (c.idade !== null && c.idade !== undefined ? ' · ' + c.idade + ' anos' : '') + '</div>';
-    h += '</div></div>';
+  h += '<button class="caminho" id="btnCad">' +
+       '<span class="caminho-ico">✓</span>' +
+       '<span class="caminho-txt">' +
+       '<span class="caminho-tit">Já sou cadastrado</span>' +
+       '<span class="caminho-sub">Entrar com meu WhatsApp e fazer o check-in</span>' +
+       '</span></button>';
 
-    if (c.saida) {
-      h += '<div class="estado">Retirado às <b>' + esc(c.saida) + '</b></div>';
-    } else if (c.presente) {
-      h += '<div class="codigo">' + esc(c.codigo) + '</div>';
-      h += '<div class="codigo-legenda">Na sala desde ' + esc(c.entrada) + '</div>';
-      h += '<button class="btn btn-amarelo" data-checkout="' + esc(c.id) + '">Retirar agora</button>';
-    }
-    h += '</div>';
-  });
+  h += '<button class="caminho" id="btnVis">' +
+       '<span class="caminho-ico">+</span>' +
+       '<span class="caminho-txt">' +
+       '<span class="caminho-tit">Sou visitante</span>' +
+       '<span class="caminho-sub">Primeira vez aqui — fazemos seu cadastro agora</span>' +
+       '</span></button>';
 
-  h += '<a class="voltar" href="#inicio">← Voltar</a>';
+  h += '<p class="rodape-inicio">Igreja Batista da Lagoinha · Três Corações</p>';
+
   app.innerHTML = h;
+  document.getElementById('btnCad').onclick = telaEntrar;
+  document.getElementById('btnVis').onclick = function () { iniciarCadastro(true); };
+}
 
-  document.querySelectorAll('[data-checkout]').forEach(function (bt) {
-    bt.onclick = function () {
-      if (!confirm('Confirmar a retirada?')) return;
-      bt.disabled = true;
-      chamar('checkout', { id: bt.getAttribute('data-checkout') })
-        .then(function () { telaFilhos(); })
-        .catch(function (e) { aviso(e.message, true); bt.disabled = false; });
-    };
+/* ==========================================================
+   FLUXO — JÁ SOU CADASTRADO
+   ========================================================== */
+function telaEntrar() {
+  var h = '';
+  h += cabeca('Já sou cadastrado', telaInicio);
+  h += '<div id="msg"></div>';
+
+  h += '<div class="painel-form">';
+  h += '<label for="tel">Seu WhatsApp</label>';
+  h += '<input id="tel" type="tel" inputmode="tel" placeholder="(00) 00000-0000" autocomplete="tel">';
+  h += '<div class="acoes-form"><button class="btn btn-azul" id="btnIr">Continuar</button></div>';
+  h += '</div>';
+
+  app.innerHTML = h;
+  var campo = document.getElementById('tel');
+  campo.focus();
+  document.getElementById('btnIr').onclick = function () {
+    var t = soDigitos(campo.value);
+    if (t.length < 10) return aviso('Informe o WhatsApp com DDD.', true);
+    chamar('entrar', { telefone: t }).then(function (r) {
+      if (!r.encontrou) {
+        aviso('Não encontrei esse número. Se for a primeira vez, use "Sou visitante".', true);
+        return;
+      }
+      guardar(CHAVE_TEL, t);
+      guardar(CHAVE_FAM, r.familia);
+      telaFamilia(r.familia, '', true);
+    }).catch(function (e) { aviso(e.message, true); });
+  };
+}
+
+/* ==========================================================
+   ÁREA DA FAMÍLIA
+   ========================================================== */
+function telaFamilia(idFamilia, codigo, primeiraVez) {
+  app.innerHTML = '<div class="carregando">Carregando…</div>';
+
+  chamar('familia', { id: idFamilia, codigo: codigo || '' }).then(function (r) {
+    pintarFamilia(r, primeiraVez);
+  }).catch(function (e) {
+    app.innerHTML = '<div class="erro-box">' + esc(e.message) + '</div>' +
+      '<a class="voltar" href="#" id="inicio">← Início</a>';
+    var i = document.getElementById('inicio');
+    if (i) i.onclick = function (ev) { ev.preventDefault(); telaInicio(); };
   });
 }
 
-/* ---------- início ---------- */
-window.addEventListener('hashchange', function () {
-  var t = (location.hash || '').replace('#', '');
-  if (t && t !== telaAtual) irPara(t);
-});
+function pintarFamilia(r, primeiraVez) {
+  var f = r.familia;
+  var sel = {};
+  r.criancas.forEach(function (c) { sel[c.id] = !c.presente && !c.saida; });
+
+  function conteudo() {
+    var h = '';
+
+    h += '<div class="ola-bloco">';
+    h += '<div class="ola-rotulo">' + (primeiraVez ? 'Bem-vindo' : 'Minha família') + '</div>';
+    h += '<h1 class="ola">' + esc(String(f.responsavel || '').split(' ')[0]) + '</h1>';
+    h += '<div class="ola-sub">' + esc(bonito(f.telefone)) +
+         (f.visitante ? ' · primeira visita' : '') +
+         (f.visitas > 1 ? ' · ' + f.visitas + ' visitas' : '') + '</div>';
+    h += '</div>';
+
+    h += blocoCulto();
+    h += '<div id="msg"></div>';
+
+    /* ---- crianças ---- */
+    r.criancas.forEach(function (c) {
+      var classe = c.saida ? 'fora' : (c.presente ? 'dentro' : 'novo');
+      h += '<div class="cartao ' + classe + '">';
+
+      h += '<div class="cartao-topo">';
+      h += '<div class="rosto-box">';
+      if (c.foto) {
+        h += '<img class="rosto" src="data:image/jpeg;base64,' + esc(c.foto) + '" alt="">';
+      } else {
+        h += '<div class="rosto vazio-rosto">?</div>';
+      }
+      h += '</div>';
+      h += '<div class="cartao-dados">';
+      h += '<div class="cartao-nome">' + esc(c.nome) + '</div>';
+      h += '<div class="sala-info">' + esc(c.sala) +
+           (c.idade !== null && c.idade !== undefined ? ' · ' + c.idade + ' anos' : '') + '</div>';
+      h += '<button class="link-mini" data-foto="' + esc(c.id) + '">' +
+           (c.foto ? 'Trocar foto do rosto' : 'Adicionar foto do rosto') + '</button>';
+      h += '</div>';
+      h += '</div>';
+
+      if (c.necessidadeTexto) {
+        h += '<div class="alerta-saude">⚠ ' + esc(c.necessidadeTexto) + '</div>';
+      }
+
+      if (c.saida) {
+        h += '<div class="estado">Retirado às <b>' + esc(c.saida) + '</b></div>';
+      } else if (c.presente) {
+        h += '<div class="estado">Na sala desde <b>' + esc(c.entrada) + '</b></div>';
+        h += '<div class="codigo">' + esc(c.codigo) + '</div>';
+        h += '<div class="codigo-legenda">Mostre este código ao voluntário na retirada</div>';
+        h += '<button class="btn btn-amarelo" data-sair="' + esc(c.id) + '">Retirar agora</button>';
+      } else {
+        h += '<label class="check-linha">' +
+             '<input type="checkbox" data-sel="' + esc(c.id) + '"' +
+             (sel[c.id] ? ' checked' : '') + '>' +
+             '<span>Vai ao culto hoje</span></label>';
+      }
+
+      h += '<button class="link-mini" data-editar="' + esc(c.id) + '">Editar dados desta criança</button>';
+      h += '</div>';
+    });
+
+    /* ---- check-in ---- */
+    var temNovo = r.criancas.some(function (c) { return !c.presente && !c.saida; });
+    if (temNovo) {
+      h += '<div class="painel-form">';
+      h += '<label for="telDia">Seu WhatsApp de hoje <span class="obrig">obrigatório</span></label>';
+      h += '<input id="telDia" type="tel" inputmode="tel" placeholder="(00) 00000-0000" value="' +
+           esc(bonito(f.telefone)) + '">';
+      h += '<p class="dica">Se acontecer algo com a criança, é neste número que vamos chamar você.</p>';
+      h += '<div class="acoes-form"><button class="btn btn-azul" id="btnCheckin">Fazer check-in</button></div>';
+      h += '</div>';
+    }
+
+    /* ---- editar família ---- */
+    h += '<button class="btn btn-claro btn-largo" id="btnFamilia">Meus dados e pessoas autorizadas</button>';
+
+    h += '<a class="voltar" href="#" id="sair">← Sair</a>';
+    return h;
+  }
+
+  function pintar() {
+    app.innerHTML = conteudo();
+    ligarCulto();
+    ligar();
+  }
+
+  function ligar() {
+    document.querySelectorAll('[data-sel]').forEach(function (ck) {
+      ck.onchange = function () { sel[ck.getAttribute('data-sel')] = ck.checked; };
+    });
+    document.querySelectorAll('[data-foto]').forEach(function (b) {
+      b.onclick = function () {
+        escolherFoto(b.getAttribute('data-foto'), function () {
+          telaFamilia(f.id, '', false);
+        });
+      };
+    });
+    document.querySelectorAll('[data-editar]').forEach(function (b) {
+      b.onclick = function () { telaCrianca(b.getAttribute('data-editar')); };
+    });
+    document.querySelectorAll('[data-sair]').forEach(function (b) {
+      b.onclick = function () {
+        if (!confirm('Confirmar a retirada?')) return;
+        b.disabled = true;
+        b.textContent = 'Registrando…';
+        chamar('checkout', { id: b.getAttribute('data-sair'), quem: f.responsavel, parentesco: f.parentesco })
+          .then(function (o) {
+            aviso('Saída registrada às ' + o.hora + '. Bom culto!', false);
+            telaFamilia(f.id, '', false);
+          })
+          .catch(function (e) { aviso(e.message, true); b.disabled = false; b.textContent = 'Retirar agora'; });
+      };
+    });
+
+    var ck = document.getElementById('btnCheckin');
+    if (ck) ck.onclick = function () {
+      var tel = soDigitos(document.getElementById('telDia').value);
+      if (tel.length < 10) return aviso('Informe o WhatsApp para o check-in.', true);
+
+      var ids = Object.keys(sel).filter(function (k) { return sel[k]; });
+      if (!ids.length) return aviso('Escolha pelo menos uma criança.', true);
+
+      ck.disabled = true;
+      ck.textContent = 'Registrando…';
+      chamar('checkinVarias', {
+        ids: ids.join(','), telefone: tel,
+        culto: cultoEscolhido || cultoSugerido
+      }).then(function (res) {
+        guardar(CHAVE_TEL, tel);
+        telaCodigos(res.criancas, res.erros);
+      }).catch(function (e) {
+        aviso(e.message, true);
+        ck.disabled = false;
+        ck.textContent = 'Fazer check-in';
+      });
+    };
+
+    document.getElementById('btnFamilia').onclick = function () { telaFamiliaEditar(f.id); };
+    document.getElementById('sair').onclick = function (e) {
+      e.preventDefault();
+      limpar();
+      telaInicio();
+    };
+  }
+
+  pintar();
+}
+
+/* ==========================================================
+   TELA DE CÓDIGOS (check-in concluído)
+   ========================================================== */
+function telaCodigos(criancas, erros) {
+  var h = '';
+  h += '<div class="sucesso-topo">';
+  h += '<div class="sucesso-ico">✓</div>';
+  h += '<h1 class="sucesso-tit">Check-in feito!</h1>';
+  h += '<p class="sucesso-sub">Mostre o código de cada criança ao voluntário na entrada e na saída.</p>';
+  h += '</div>';
+
+  if (erros && erros.length) {
+    h += '<div class="aviso ruim">' + esc(erros[0]) + '</div>';
+  }
+
+  criancas.forEach(function (c) {
+    h += '<div class="tela-codigo">';
+    h += '<div class="cod-nome">' + esc(c.nome) + '</div>';
+    h += '<div class="cod-sala">' + esc(c.sala) + '</div>';
+    h += '<div class="cod-grande">' + esc(c.codigo) + '</div>';
+    h += '<div class="cod-legenda">Este código é fixo — é sempre o mesmo em todo culto</div>';
+    h += '</div>';
+  });
+
+  h += '<a class="voltar" href="#" id="ok">Entendi</a>';
+  app.innerHTML = h;
+  document.getElementById('ok').onclick = function (e) {
+    e.preventDefault();
+    telaFamilia(ler(CHAVE_FAM, ''), '', false);
+  };
+}
+
+/* ==========================================================
+   EDITAR DADOS DA FAMÍLIA + AUTORIZADOS
+   ========================================================== */
+function telaFamiliaEditar(idFamilia) {
+  app.innerHTML = '<div class="carregando">Carregando…</div>';
+  chamar('familia', { id: idFamilia }).then(function (r) {
+    var f = r.familia;
+    var h = '';
+    h += cabeca('Meus dados', function () { telaFamilia(idFamilia, '', false); });
+    h += '<div id="msg"></div>';
+
+    h += '<div class="painel-form">';
+    h += '<label for="resp">Nome do responsável</label>';
+    h += '<input id="resp" value="' + esc(f.responsavel) + '">';
+    h += '<label for="tel">WhatsApp</label>';
+    h += '<input id="tel" value="' + esc(bonito(f.telefone)) + '" disabled>';
+    h += '<label for="email">E-mail <span class="opc">opcional</span></label>';
+    h += '<input id="email" type="email" value="' + esc(f.email) + '">';
+    h += '<label for="par">Parentesco com a criança</label>';
+    h += '<input id="par" value="' + esc(f.parentesco) + '" placeholder="Mãe, pai, avó, tutor...">';
+    h += '<div class="acoes-form"><button class="btn btn-azul" id="salvar">Salvar</button></div>';
+    h += '</div>';
+
+    /* autorizados por criança */
+    r.criancas.forEach(function (c) {
+      h += '<div class="painel-form">';
+      h += '<div class="bloco-tit">Quem pode buscar ' + esc(String(c.nome).split(' ')[0]) + '</div>';
+      h += '<div class="auts" id="auts-' + esc(c.id) + '">';
+      (c.autorizados || []).forEach(function (a) {
+        h += linhaAutorizado(c.id, a.nome, a.telefone, a.parentesco);
+      });
+      h += '</div>';
+      h += '<div class="novo-aut" data-nova="' + esc(c.id) + '">';
+      h += '<input class="aut-nome" placeholder="Nome completo">';
+      h += '<input class="aut-tel" type="tel" inputmode="tel" placeholder="WhatsApp">';
+      h += '<input class="aut-par" placeholder="Parentesco">';
+      h += '<button class="btn-mini-aut" data-addaut="' + esc(c.id) + '">+ Adicionar</button>';
+      h += '</div>';
+      h += '</div>';
+    });
+
+    app.innerHTML = h;
+
+    document.getElementById('salvar').onclick = function () {
+      chamar('atualizarFamilia', {
+        id: idFamilia,
+        responsavel: document.getElementById('resp').value.trim(),
+        email: document.getElementById('email').value.trim(),
+        parentesco: document.getElementById('par').value.trim()
+      }).then(function () {
+        aviso('Dados salvos.', false);
+      }).catch(function (e) { aviso(e.message, true); });
+    };
+
+    document.querySelectorAll('[data-addaut]').forEach(function (b) {
+      b.onclick = function () {
+        var idC = b.getAttribute('data-addaut');
+        var box = document.querySelector('[data-nova="' + idC + '"]');
+        var nome = box.querySelector('.aut-nome').value.trim();
+        if (!nome) return aviso('Informe o nome de quem pode buscar.', true);
+        chamar('salvarAutorizado', {
+          familia: idFamilia, crianca: idC, nome: nome,
+          telefone: box.querySelector('.aut-tel').value,
+          parentesco: box.querySelector('.aut-par').value.trim()
+        }).then(function () {
+          aviso('Adicionado.', false);
+          telaFamiliaEditar(idFamilia);
+        }).catch(function (e) { aviso(e.message, true); });
+      };
+    });
+
+    document.querySelectorAll('[data-delaut]').forEach(function (b) {
+      b.onclick = function () {
+        if (!confirm('Remover esta pessoa?')) return;
+        chamar('excluirAutorizado', {
+          familia: idFamilia, nome: b.getAttribute('data-delaut')
+        }).then(function () {
+          telaFamiliaEditar(idFamilia);
+        }).catch(function (e) { aviso(e.message, true); });
+      };
+    });
+
+  }).catch(function (e) {
+    app.innerHTML = '<div class="erro-box">' + esc(e.message) + '</div>';
+  });
+}
+
+function linhaAutorizado(idCrianca, nome, tel, par) {
+  return '<div class="aut-linha">' +
+    '<div class="aut-info">' +
+    '<div class="aut-nome-txt">' + esc(nome) + '</div>' +
+    '<div class="aut-sub">' + esc(bonito(tel)) + (par ? ' · ' + esc(par) : '') + '</div>' +
+    '</div>' +
+    '<button class="aut-x" data-delaut="' + esc(nome) + '">×</button>' +
+    '</div>';
+}
+
+/* ==========================================================
+   EDITAR UMA CRIANÇA
+   ========================================================== */
+function telaCrianca(idCrianca) {
+  app.innerHTML = '<div class="carregando">Carregando…</div>';
+  var idFamilia = ler(CHAVE_FAM, '');
+
+  chamar('familia', { id: idFamilia }).then(function (r) {
+    var c = r.criancas.filter(function (x) { return x.id === idCrianca; })[0];
+    if (!c) throw new Error('Criança não encontrada.');
+
+    var h = cabeca('Editar ' + String(c.nome).split(' ')[0], function () {
+      telaFamilia(idFamilia, '', false);
+    });
+    h += '<div id="msg"></div>';
+    h += '<div class="painel-form">';
+
+    h += '<div class="cod-bloco">Código permanente: <b>' + esc(c.codigo) + '</b></div>';
+    h += '<div class="crianca-nome-edit">' + esc(c.nome) + '</div>';
+    h += '<div class="sala-info">' + esc(c.sala) + ' · ' + esc(c.nascimento) + '</div>';
+
+    h += blocoSimNao('aler', 'Possui alguma alergia?', c.alergia,
+      'Qual alergia?', c.qualAlergia);
+    h += blocoSimNao('rest', 'Possui restrição alimentar?', c.restricao,
+      'Qual restrição?', c.qualRestricao);
+    h += blocoSimNao('nec', 'Alguma necessidade específica?', c.necessidade,
+      'Descreva', c.qualNecessidade);
+
+    h += '<label for="orient">Orientação para os professores <span class="opc">opcional</span></label>';
+    h += '<textarea id="orient" rows="2" placeholder="Ex.: gosta de ficar perto da professora">' +
+         esc(c.orientacao) + '</textarea>';
+
+    h += '<div class="bloco-imagem">';
+    h += '<div class="img-tit">Autorização para uso de imagem</div>';
+    h += '<div class="img-opcoes">' +
+         '<label class="opt"><input type="radio" name="img" value="Sim"' +
+         (c.imagem === 'Sim' ? ' checked' : '') + '> Sim, autorizo</label>' +
+         '<label class="opt"><input type="radio" name="img" value="Não"' +
+         (c.imagem === 'Não' ? ' checked' : '') + '> Não autorizo</label></div>';
+    h += '<p class="img-txt">A falta de autorização não impede a participação da criança.</p>';
+    h += '</div>';
+
+    h += '<div class="acoes-form"><button class="btn btn-azul" id="salvarC">Salvar</button></div>';
+    h += '</div>';
+
+    app.innerHTML = h;
+    ligarSimNao();
+
+    document.getElementById('salvarC').onclick = function () {
+      var img = document.querySelector('input[name="img"]:checked');
+      chamar('atualizarCrianca', {
+        id: c.id,
+        alergia: valorSimNao('aler'),
+        qualAlergia: valorDetalhe('aler'),
+        restricao: valorSimNao('rest'),
+        qualRestricao: valorDetalhe('rest'),
+        necessidade: valorSimNao('nec'),
+        qualNecessidade: valorDetalhe('nec'),
+        orientacao: document.getElementById('orient').value.trim(),
+        imagem: img ? img.value : ''
+      }).then(function () {
+        aviso('Dados da criança salvos.', false);
+        telaFamilia(idFamilia, '', false);
+      }).catch(function (e) { aviso(e.message, true); });
+    };
+  }).catch(function (e) {
+    app.innerHTML = '<div class="erro-box">' + esc(e.message) + '</div>' +
+      '<a class="voltar" href="#" id="v">← Voltar</a>';
+    var v = document.getElementById('v');
+    if (v) v.onclick = function (ev) { ev.preventDefault(); telaFamilia(idFamilia, '', false); };
+  });
+}
+
+/* bloco Sim/Não com detalhe condicional */
+function blocoSimNao(prefixo, pergunta, valor, rotuloDetalhe, detalhe) {
+  var sim = String(valor || '').toLowerCase() === 'sim';
+  var nao = String(valor || '').toLowerCase() === 'nao' || String(valor || '') === 'Não';
+  var h = '';
+  h += '<div class="sn" data-sn="' + prefixo + '">';
+  h += '<div class="sn-pergunta">' + esc(pergunta) + '</div>';
+  h += '<div class="sn-opcoes">';
+  h += '<label class="opt"><input type="radio" name="' + prefixo + '" value="Não"' +
+       (nao ? ' checked' : '') + '> Não</label>';
+  h += '<label class="opt"><input type="radio" name="' + prefixo + '" value="Sim"' +
+       (sim ? ' checked' : '') + '> Sim</label>';
+  h += '</div>';
+  h += '<div class="sn-detalhe" style="display:' + (sim ? 'block' : 'none') + '">' +
+       '<input class="sn-input" placeholder="' + esc(rotuloDetalhe) + '" value="' +
+       esc(detalhe || '') + '">' +
+       '</div>';
+  h += '</div>';
+  return h;
+}
+function ligarSimNao() {
+  document.querySelectorAll('[data-sn]').forEach(function (box) {
+    var prefixo = box.getAttribute('data-sn');
+    var det = box.querySelector('.sn-detalhe');
+    box.querySelectorAll('input[type=radio]').forEach(function (r) {
+      r.onchange = function () {
+        det.style.display = (r.value === 'Sim' && r.checked) ? 'block' : 'none';
+      };
+    });
+  });
+}
+function valorSimNao(prefixo) {
+  var r = document.querySelector('input[name="' + prefixo + '"]:checked');
+  return r ? r.value : 'Não';
+}
+function valorDetalhe(prefixo) {
+  var box = document.querySelector('[data-sn="' + prefixo + '"]');
+  if (!box) return '';
+  var i = box.querySelector('.sn-input');
+  return i ? i.value.trim() : '';
+}
+
+/* ==========================================================
+   CADASTRO EM ETAPAS (visitante / família nova)
+   ========================================================== */
+function iniciarCadastro(visitante) {
+  cad = {
+    visitante: !!visitante,
+    etapa: 1,
+    responsavel: '', telefone: '', email: '', parentesco: '',
+    ciencia: '', lgpd: 'Sim',
+    criancas: []
+  };
+  novaCrianca();
+  telaCadastro();
+}
+
+function novaCrianca() {
+  cad.criancas.push({
+    nome: '', nascimento: '',
+    alergia: 'Não', qualAlergia: '',
+    restricao: 'Não', qualRestricao: '',
+    necessidade: 'Não', qualNecessidade: '',
+    orientacao: '',
+    imagem: '',
+    autorizados: []
+  });
+}
+
+function progresso(etapa, total) {
+  var h = '<div class="progresso">';
+  for (var i = 1; i <= total; i++) {
+    h += '<span class="ponto' + (i <= etapa ? ' on' : '') + '"></span>';
+  }
+  h += '</div>';
+  return h;
+}
+
+function telaCadastro() {
+  var h = '';
+
+  h += cabeca(cad.visitante ? 'Sou visitante' : 'Cadastro', function () {
+    if (cad.etapa === 1) { telaInicio(); return; }
+    cad.etapa--;
+    telaCadastro();
+  });
+
+  h += progresso(cad.etapa, 4);
+  h += '<div id="msg"></div>';
+
+  if (cad.etapa === 1) {
+    h += '<div class="etapa-tit">Quem é você?</div>';
+    h += '<div class="etapa-sub">Assim conseguimos falar com você se a criança precisar.</div>';
+    h += '<div class="painel-form">';
+    h += '<label for="resp">Nome completo</label>';
+    h += '<input id="resp" value="' + esc(cad.responsavel) + '" autocomplete="name">';
+    h += '<label for="tel">Telefone / WhatsApp</label>';
+    h += '<input id="tel" type="tel" inputmode="tel" value="' + esc(cad.telefone) +
+         '" placeholder="(00) 00000-0000">';
+    h += '<label for="email">E-mail <span class="opc">opcional</span></label>';
+    h += '<input id="email" type="email" value="' + esc(cad.email) + '">';
+    h += '<label for="par">Parentesco com a criança</label>';
+    h += '<input id="par" value="' + esc(cad.parentesco) + '" placeholder="Mãe, pai, avó, tutor...">';
+    h += '</div>';
+    h += '<div class="acoes-form"><button class="btn btn-azul" id="prox">Continuar</button></div>';
+  }
+
+  else if (cad.etapa === 2) {
+    h += '<div class="etapa-tit">Quem são as crianças?</div>';
+    h += '<div class="etapa-sub">Pode cadastrar mais de uma. Cada uma recebe seu próprio código.</div>';
+
+    cad.criancas.forEach(function (c, i) {
+      h += '<div class="painel-form bloco-filho" data-filho="' + i + '">';
+      h += '<div class="filho-titulo">Criança ' + (i + 1) + '</div>';
+      h += '<label>Nome completo</label><input class="f-nome" value="' + esc(c.nome) + '">';
+      h += '<label>Data de nascimento</label><input class="f-nasc" type="date" max="' + hojeISO() + '" value="' + esc(c.nascimento) + '">';
+      h += '<div class="idade-calc"></div>';
+      h += blocoSimNao('al' + i, 'Possui alguma alergia?', c.alergia, 'Qual alergia?', c.qualAlergia);
+      h += blocoSimNao('re' + i, 'Possui restrição alimentar?', c.restricao, 'Qual restrição?', c.qualRestricao);
+      h += blocoSimNao('ne' + i, 'Alguma necessidade específica que a equipe precise saber?', c.necessidade, 'Descreva', c.qualNecessidade);
+      h += '<label>Orientação para os professores <span class="opc">opcional</span></label>';
+      h += '<textarea class="f-orient" rows="2" placeholder="Ex.: tem medo do escuro">' + esc(c.orientacao) + '</textarea>';
+      if (cad.criancas.length > 1) {
+        h += '<button class="link-mini perigo" data-remover="' + i + '">Remover esta criança</button>';
+      }
+      h += '</div>';
+    });
+
+    h += '<button class="btn btn-claro btn-largo" id="add">+ Adicionar outra criança</button>';
+    h += '<div class="acoes-form"><button class="btn btn-azul" id="prox">Continuar</button></div>';
+  }
+
+  else if (cad.etapa === 3) {
+    h += '<div class="etapa-tit">Quem pode buscar?</div>';
+    h += '<div class="etapa-sub">Além de você. O código confere a criança, mas a autorização conferida pelo voluntário é o que libera a retirada.</div>';
+
+    h += '<div class="aviso-neutro">Você, ' + esc(cad.responsavel.split(' ')[0] || 'responsável') +
+         ', já está identificado como responsável.</div>';
+
+    cad.criancas.forEach(function (c, i) {
+      h += '<div class="painel-form bloco-filho" data-aut="' + i + '">';
+      h += '<div class="filho-titulo">' + esc(c.nome.split(' ')[0] || ('Criança ' + (i + 1))) + '</div>';
+      h += '<div class="auts">';
+      c.autorizados.forEach(function (a, j) {
+        h += '<div class="aut-linha"><div class="aut-info">' +
+             '<div class="aut-nome-txt">' + esc(a.nome) + '</div>' +
+             '<div class="aut-sub">' + esc(bonito(a.telefone)) +
+             (a.parentesco ? ' · ' + esc(a.parentesco) : '') + '</div></div>' +
+             '<button class="aut-x" data-del="' + i + ':' + j + '">×</button></div>';
+      });
+      h += '</div>';
+      h += '<div class="novo-aut">';
+      h += '<input class="a-nome" placeholder="Nome completo">';
+      h += '<input class="a-tel" type="tel" inputmode="tel" placeholder="WhatsApp">';
+      h += '<input class="a-par" placeholder="Parentesco">';
+      h += '<button class="btn-mini-aut" data-add="' + i + '">+ Adicionar</button>';
+      h += '</div>';
+      h += '<p class="dica">Opcional. Você já pode retirar como responsável.</p>';
+      h += '</div>';
+    });
+
+    h += '<div class="acoes-form"><button class="btn btn-azul" id="prox">Continuar</button></div>';
+  }
+
+  else {
+    h += '<div class="etapa-tit">Termos e autorizações</div>';
+    h += '<div class="etapa-sub">Leia com atenção. A resposta fica registrada no cadastro.</div>';
+
+    /* imagem por criança */
+    cad.criancas.forEach(function (c, i) {
+      h += '<div class="painel-form" data-img="' + i + '">';
+      h += '<div class="filho-titulo">' + esc(c.nome.split(' ')[0] || ('Criança ' + (i + 1))) +
+           ' <span class="obrig">obrigatório</span></div>';
+      h += '<div class="sn-pergunta">Você autoriza o uso da imagem da criança nas condições abaixo?</div>';
+      h += '<p class="img-txt">Durante as atividades do Lagoinha Kids, promovidas pela Igreja Batista da Lagoinha em Três Corações, poderão ser realizados registros em foto e vídeo com o objetivo de documentar e divulgar as atividades da igreja. As imagens poderão ser utilizadas exclusivamente nas redes sociais e materiais institucionais da igreja, sempre com respeito à integridade e identidade das crianças envolvidas, sem fins comerciais.</p>';
+      h += '<div class="img-opcoes">' +
+           '<label class="opt"><input type="radio" name="img' + i + '" value="Sim"' +
+           (c.imagem === 'Sim' ? ' checked' : '') + '> Sim, autorizo</label>' +
+           '<label class="opt"><input type="radio" name="img' + i + '" value="Não"' +
+           (c.imagem === 'Não' ? ' checked' : '') + '> Não autorizo</label></div>';
+      h += '<p class="img-txt">A ausência de autorização não impede a participação da criança.</p>';
+      h += '</div>';
+    });
+
+    /* ciência de contato */
+    h += '<div class="painel-form">';
+    h += '<div class="filho-titulo">Contato com o responsável</div>';
+    h += '<p class="img-txt">Durante as atividades do Lagoinha Kids, nossa equipe poderá entrar em contato com o responsável caso a criança precise de auxílio para ir ao banheiro, apresente algum desconforto, necessite de atenção especial ou ocorra qualquer outra situação que exija a presença ou orientação dos pais ou responsáveis.</p>';
+    h += '<p class="img-txt">Por isso, é importante que o responsável permaneça acessível pelo telefone informado durante todo o período em que a criança estiver sob os cuidados da nossa equipe.</p>';
+    h += '<div class="sn-pergunta">Estou ciente de que poderei ser acionado(a) pela equipe do Lagoinha Kids durante as atividades, caso seja necessária minha presença ou orientação em relação à criança.</div>';
+    h += '<div class="img-opcoes"><label class="opt"><input type="radio" name="ciencia" value="Sim"> Sim, estou ciente</label></div>';
+    h += '</div>';
+
+    /* privacidade */
+    h += '<div class="painel-form">';
+    h += '<div class="filho-titulo">Consentimento e privacidade</div>';
+    h += '<p class="img-txt">Os dados informados aqui são usados apenas para o cuidado da criança no Ministério Kids: identificação, contato com o responsável, informações de saúde e autorização de retirada. Não são compartilhados fora da equipe autorizada. As informações de alergias e necessidades específicas ficam restritas aos professores da turma e à coordenação.</p>';
+    h += '<p class="img-txt">Você pode consultar e atualizar esses dados a qualquer momento entrando com seu WhatsApp.</p>';
+    h += '<div class="img-opcoes"><label class="opt"><input type="radio" name="lgpd" value="Sim"> Li e concordo com o uso dos dados para essa finalidade</label></div>';
+    h += '</div>';
+
+    h += '<div class="acoes-form"><button class="btn btn-azul" id="finalizar">Finalizar cadastro e fazer check-in</button></div>';
+  }
+
+  app.innerHTML = h;
+  ligarSimNao();
+  ligarEtapa();
+}
+
+function ligarEtapa() {
+  var prox = document.getElementById('prox');
+  if (prox) prox.onclick = function () { avancar(); };
+
+  var add = document.getElementById('add');
+  if (add) add.onclick = function () {
+    salvarEtapa2(true);
+    novaCrianca();
+    telaCadastro();
+  };
+
+  document.querySelectorAll('[data-remover]').forEach(function (b) {
+    b.onclick = function () {
+      var i = parseInt(b.getAttribute('data-remover'), 10);
+      cad.criancas.splice(i, 1);
+      telaCadastro();
+    };
+  });
+
+  document.querySelectorAll('[data-add]').forEach(function (b) {
+    b.onclick = function () {
+      var i = parseInt(b.getAttribute('data-add'), 10);
+      var box = b.parentNode;
+      var nome = box.querySelector('.a-nome').value.trim();
+      if (!nome) return aviso('Informe o nome de quem pode buscar.', true);
+      cad.criancas[i].autorizados.push({
+        nome: nome,
+        telefone: soDigitos(box.querySelector('.a-tel').value),
+        parentesco: box.querySelector('.a-par').value.trim()
+      });
+      lerEtapa3();
+      telaCadastro();
+    };
+  });
+
+  document.querySelectorAll('[data-del]').forEach(function (b) {
+    b.onclick = function () {
+      var p = b.getAttribute('data-del').split(':');
+      cad.criancas[parseInt(p[0], 10)].autorizados.splice(parseInt(p[1], 10), 1);
+      lerEtapa3();
+      telaCadastro();
+    };
+  });
+
+  var fin = document.getElementById('finalizar');
+  if (fin) fin.onclick = finalizarCadastro;
+
+  /* calcula idade ao digitar a data */
+  document.querySelectorAll('.f-nasc').forEach(function (inp) {
+    var alvo = inp.parentNode.querySelector('.idade-calc');
+    var mostra = function () {
+      var i = idadeEm(inp.value);
+      if (i === null) { alvo.textContent = ''; return; }
+      alvo.innerHTML = '<b>' + i + ' ano' + (i === 1 ? '' : 's') + '</b> · turma <b>' +
+        salaDaIdade(i) + '</b>';
+    };
+    inp.onchange = mostra;
+    if (inp.value) mostra();
+  });
+}
+
+function salvarEtapa1() {
+  cad.responsavel = document.getElementById('resp').value.trim();
+  cad.telefone = soDigitos(document.getElementById('tel').value);
+  cad.email = document.getElementById('email').value.trim();
+  cad.parentesco = document.getElementById('par').value.trim();
+  if (!cad.responsavel) { aviso('Informe seu nome completo.', true); return false; }
+  if (cad.telefone.length < 10) { aviso('Informe o WhatsApp com DDD.', true); return false; }
+  return true;
+}
+
+function salvarEtapa2(silencioso) {
+  var caixas = document.querySelectorAll('[data-filho]');
+  var algum = false;
+  caixas.forEach(function (box) {
+    var i = parseInt(box.getAttribute('data-filho'), 10);
+    var c = cad.criancas[i];
+    c.nome = box.querySelector('.f-nome').value.trim();
+    c.nascimento = box.querySelector('.f-nasc').value;
+    c.orientacao = box.querySelector('.f-orient').value.trim();
+    if (c.nome || c.nascimento) algum = true;
+  });
+  if (silencioso) return true;
+  if (!algum) { aviso('Cadastre pelo menos uma criança.', true); return false; }
+  for (var i = 0; i < cad.criancas.length; i++) {
+    var c = cad.criancas[i];
+    if (!c.nome) { aviso('A criança ' + (i + 1) + ' está sem nome completo.', true); return false; }
+    if (!c.nascimento) { aviso('Falta a data de nascimento de ' + c.nome + '.', true); return false; }
+  }
+  return true;
+}
+
+function lerEtapa3() {
+  cad.criancas.forEach(function (c, i) {
+    var box = document.querySelector('[data-aut="' + i + '"]');
+    if (!box) return;
+    c.autorizados = c.autorizados.filter(function (a) { return !!a.nome; });
+  });
+}
+
+function avancar() {
+  if (cad.etapa === 1 && !salvarEtapa1()) return;
+
+  if (cad.etapa === 2) {
+    // le os Sim/Não antes de validar
+    cad.criancas.forEach(function (c, i) {
+      c.alergia = valorSimNao('al' + i);
+      c.qualAlergia = valorDetalhe('al' + i);
+      c.restricao = valorSimNao('re' + i);
+      c.qualRestricao = valorDetalhe('re' + i);
+      c.necessidade = valorSimNao('ne' + i);
+      c.qualNecessidade = valorDetalhe('ne' + i);
+    });
+    if (!salvarEtapa2()) return;
+  }
+
+  if (cad.etapa === 3) lerEtapa3();
+
+  cad.etapa++;
+  telaCadastro();
+  window.scrollTo(0, 0);
+}
+
+function finalizarCadastro() {
+  var b = document.getElementById('finalizar');
+
+  /* imagem obrigatória por criança */
+  for (var i = 0; i < cad.criancas.length; i++) {
+    var r = document.querySelector('input[name="img' + i + '"]:checked');
+    if (!r) return aviso('Responda sobre o uso da imagem de ' + cad.criancas[i].nome + '.', true);
+    cad.criancas[i].imagem = r.value;
+  }
+  var cien = document.querySelector('input[name="ciencia"]:checked');
+  if (!cien) return aviso('Confirme que está ciente sobre o contato da equipe.', true);
+  cad.ciencia = cien.value;
+  var lg = document.querySelector('input[name="lgpd"]:checked');
+  if (!lg) return aviso('Confirme o consentimento de uso dos dados.', true);
+  cad.lgpd = lg.value;
+
+  b.disabled = true;
+  b.textContent = 'Salvando…';
+
+  var filhos = cad.criancas.map(function (c) {
+    return {
+      nome: c.nome, nascimento: c.nascimento,
+      alergia: c.alergia, qualAlergia: c.qualAlergia,
+      restricao: c.restricao, qualRestricao: c.qualRestricao,
+      necessidade: c.necessidade, qualNecessidade: c.qualNecessidade,
+      orientacao: c.orientacao,
+      imagem: c.imagem,
+      autorizadosLista: JSON.stringify(c.autorizados || [])
+    };
+  });
+
+  chamar('cadastrar', {
+    responsavel: cad.responsavel,
+    telefone: cad.telefone,
+    email: cad.email,
+    parentesco: cad.parentesco,
+    ciencia: cad.ciencia,
+    lgpd: cad.lgpd,
+    visitante: cad.visitante ? 'Sim' : 'Não',
+    filhos: JSON.stringify(filhos)
+  }).then(function (r) {
+    guardar(CHAVE_TEL, cad.telefone);
+    guardar(CHAVE_FAM, r.familia);
+
+    var ids = r.criados.map(function (c) { return c.id; }).join(',');
+    return chamar('checkinVarias', {
+      ids: ids, telefone: cad.telefone,
+      culto: cultoEscolhido || cultoSugerido
+    }).then(function (res) {
+      telaCodigos(res.criancas, res.erros);
+    });
+  }).catch(function (e) {
+    aviso(e.message, true);
+    b.disabled = false;
+    b.textContent = 'Finalizar cadastro e fazer check-in';
+  });
+}
+
+/* ==========================================================
+   PEÇAS REUTILIZÁVEIS
+   ========================================================== */
+function cabeca(titulo, aoVoltar) {
+  var id = 'cab' + Math.random().toString(36).slice(2, 8);
+  setTimeout(function () {
+    var b = document.getElementById(id);
+    if (b) b.onclick = function (e) { e.preventDefault(); aoVoltar(); };
+  }, 0);
+  return '<div class="cabeca-volta">' +
+         '<button class="btn-volta" id="' + id + '">‹</button>' +
+         '<span class="cabeca-tit">' + esc(titulo) + '</span></div>';
+}
+
+function blocoCulto() {
+  var h = '<div class="painel-form bloco-culto">';
+  h += '<div class="dia-hoje">' + esc(nomeDia(new Date())) + '</div>';
+  h += '<label for="selCulto">Culto de hoje</label>';
+  h += '<select id="selCulto">';
+  cultos.forEach(function (c) {
+    var s = (c === cultoEscolhido || (!cultoEscolhido && c === cultoSugerido)) ? ' selected' : '';
+    h += '<option value="' + esc(c) + '"' + s + '>' + esc(c) + '</option>';
+  });
+  h += '</select></div>';
+  return h;
+}
+function ligarCulto() {
+  var s = document.getElementById('selCulto');
+  if (!s) return;
+  cultoEscolhido = s.value;
+  s.onchange = function () { cultoEscolhido = s.value; };
+}
+
+/* ==========================================================
+   INÍCIO
+   ========================================================== */
+window.addEventListener('hashchange', function () {});
 
 carregarCultos().then(function () {
-  irPara((location.hash || '#inicio').replace('#', '') || 'inicio');
+  // família já identificada neste celular? entra direto
+  var fam = ler(CHAVE_FAM, '');
+  if (fam) {
+    chamar('familia', { id: fam }).then(function (r) {
+      pintarFamilia(r, false);
+    }).catch(function () { telaInicio(); });
+  } else {
+    telaInicio();
+  }
 });
+
+/* ==========================================================
+   FOTO DO ROSTO DA CRIANÇA
+   A foto é reduzida no próprio celular antes de subir
+   (câmera traseira sai com 3-5 MB; aqui fica em ~30-45 KB).
+   Vai por POST porque URL não cabe.
+   ========================================================== */
+function postar(acao, parametros) {
+  return fetch(API, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({ api: acao, parametros: parametros || {} })
+  })
+  .then(function (r) { return r.text(); })
+  .then(function (t) {
+    var o = JSON.parse(String(t).trim());
+    if (o && o.erro) throw new Error(o.erro);
+    return o;
+  });
+}
+
+// Reduz e comprime a imagem antes de enviar
+function comprimirFoto(arquivo, largura, qualidade) {
+  largura = largura || 240;
+  qualidade = qualidade || 0.55;
+
+  return new Promise(function (resolve, reject) {
+    var leitor = new FileReader();
+    leitor.onload = function () {
+      var img = new Image();
+      img.onload = function () {
+        var escala = Math.min(largura / img.width, largura / img.height, 1);
+        var w = Math.max(1, Math.round(img.width * escala));
+        var h = Math.max(1, Math.round(img.height * escala));
+
+        var tela = document.createElement('canvas');
+        tela.width = w;
+        tela.height = h;
+        var ctx = tela.getContext('2d');
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+
+        resolve(tela.toDataURL('image/jpeg', qualidade));
+      };
+      img.onerror = function () { reject(new Error('Não consegui abrir a foto.')); };
+      img.src = leitor.result;
+    };
+    leitor.onerror = function () { reject(new Error('Não consegui ler o arquivo.')); };
+    leitor.readAsDataURL(arquivo);
+  });
+}
+
+function escolherFoto(idCrianca, aoTerminar) {
+  var inp = document.createElement('input');
+  inp.type = 'file';
+  inp.accept = 'image/*';
+  inp.setAttribute('capture', 'user');   // abre a câmera frontal no celular
+
+  inp.onchange = function () {
+    var f = inp.files && inp.files[0];
+    if (!f) return;
+
+    var caixa = document.getElementById('msg');
+    if (caixa) caixa.innerHTML = '<div class="aviso bom">Preparando a foto…</div>';
+
+    comprimirFoto(f, 240, 0.55)
+      .then(function (dataUrl) {
+        if (caixa) caixa.innerHTML = '<div class="aviso bom">Enviando a foto…</div>';
+        return postar('foto', { id: idCrianca, foto: dataUrl });
+      })
+      .then(function () {
+        if (caixa) caixa.innerHTML = '<div class="aviso bom">Foto salva.</div>';
+        if (aoTerminar) aoTerminar();
+      })
+      .catch(function (e) {
+        if (caixa) caixa.innerHTML = '<div class="aviso ruim">' + esc(e.message) + '</div>';
+      });
+  };
+
+  inp.click();
+}

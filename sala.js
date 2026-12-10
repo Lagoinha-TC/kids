@@ -175,10 +175,22 @@ function telaSalas() {
 /* ---------- 3. a sala ---------- */
 function telaSala() {
   app.innerHTML = '<div class="carregando">Carregando…</div>';
+  chamar('sala', { sala: salaAtual, culto: cultoEscolhido || cultoSugerido || '' })
+    .then(pintarSala)
+    .catch(erroSala);
+  ligarAtualizacao();
+}
 
-  chamar('sala', { sala: salaAtual, culto: cultoEscolhido || cultoSugerido || '' }).then(function (r) {
-    var cor = (dadosSalas.filter(function (s) { return s.nome === salaAtual; })[0] || {}).cor || '#3753D2';
-    var h = '';
+function erroSala(e) {
+  app.innerHTML = '<div class="erro-box">' + esc(e.message) + '</div>' +
+    '<a class="voltar" href="#" id="volta">← Voltar</a>';
+  var v = document.getElementById('volta');
+  if (v) v.onclick = function (ev) { ev.preventDefault(); telaSalas(); };
+}
+
+function pintarSala(r) {
+  var cor = (dadosSalas.filter(function (s) { return s.nome === salaAtual; })[0] || {}).cor || '#3753D2';
+  var h = '';
 
     h += '<div class="sala-topo" style="background:' + cor + '">';
     h += '<div class="sala-nome-grande">' + esc(salaAtual) + '</div>';
@@ -209,14 +221,19 @@ function telaSala() {
       r.criancas.forEach(function (c) {
         h += '<div class="crianca' + (c.saida ? ' saiu' : '') + '">';
 
-        h += '<div class="crianca-topo">';
-        h += '<div>';
-        h += '<div class="crianca-nome">' + esc(c.nome) + '</div>';
-        h += '<div class="sala-info">' + esc(c.sala) +
+        // rosto em cima, nome embaixo, código embaixo do nome
+        h += '<div class="ficha">';
+        if (c.foto) {
+          h += '<img class="ficha-foto" src="data:image/jpeg;base64,' + esc(c.foto) + '" alt="">';
+        } else {
+          h += '<div class="ficha-foto ficha-sem">sem foto</div>';
+        }
+        h += '<div class="ficha-nome">' + esc(c.nome) + '</div>';
+        h += '<div class="ficha-sala">' + esc(c.sala) +
              (c.idade !== null && c.idade !== undefined ? ' · ' + c.idade + ' ano' + (c.idade === 1 ? '' : 's') : '') +
              '</div>';
-        h += '</div>';
-        h += '<div class="crianca-codigo">' + esc(c.codigo) + '</div>';
+        h += '<div class="ficha-cod">' + esc(c.codigo) + '</div>';
+        h += '<div class="ficha-leg">código de hoje</div>';
         h += '</div>';
 
         if (c.necessidade) h += '<div class="alerta-saude">⚠ ' + esc(c.necessidade) + '</div>';
@@ -315,13 +332,6 @@ function telaSala() {
       guardar(CHAVE_SALA, '');
       telaSalas();
     };
-
-  }).catch(function (e) {
-    app.innerHTML = '<div class="erro-box">' + esc(e.message) + '</div>' +
-      '<a class="voltar" href="#" id="volta">← Voltar</a>';
-    var v = document.getElementById('volta');
-    if (v) v.onclick = function (ev) { ev.preventDefault(); telaSalas(); };
-  });
 }
 
 
@@ -395,6 +405,22 @@ function mensagemPai(c) {
   var primeiro = String(c.nome || '').split(' ')[0];
   return 'Olá! Aqui é da sala ' + (c.sala || '') + ' da Lagoinha Kids, falando sobre ' +
          primeiro + '.';
+}
+
+/* ---------- atualização automática ---------- */
+var relogioSala = null;
+function ligarAtualizacao() {
+  if (relogioSala) clearInterval(relogioSala);
+  relogioSala = setInterval(function () {
+    if (document.hidden) return;
+    if (!eu || !salaAtual) return;
+    // só recarrega se não houver campo em edição
+    var ativo = document.activeElement;
+    if (ativo && (ativo.tagName === 'TEXTAREA' || ativo.tagName === 'INPUT')) return;
+    chamar('sala', { sala: salaAtual, culto: cultoEscolhido || cultoSugerido || '' })
+      .then(function (r) { pintarSala(r); })
+      .catch(function () {});
+  }, 45000);
 }
 
 /* ---------- início ---------- */

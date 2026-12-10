@@ -1,85 +1,128 @@
 /*************************************************************
- * KIDS 2027 — Check-in e check-out de crianças
+ * LAGOINHA KIDS — Cadastro familiar, check-in e check-out
  * -----------------------------------------------------------
  * Lagoinha Três Corações · Ministério Kids
  *
- * Duas telas, um motor:
- *   index.html -> o pai cadastra e faz check-in/check-out
- *   sala.html  -> o voluntário vê a sala dele e faz a chamada
+ * DOIS SITES, UM MOTOR:
+ *   index.html  -> PAIS (cadastro, check-in, check-out, área da família)
+ *   sala.html   -> VOLUNTÁRIOS (chamada da sala, observação)
  *
- * API (JSON): ?api=salas|equipe|buscar|cadastrar|checkin|
- *                 checkout|sala|observacao|saida|dia
+ * API (JSON): ?api=...
+ *   base:      salas | cultos | equipe
+ *   família:   entrar | entrarCodigo | familia | atualizarFamilia
+ *              | adicionarCrianca | atualizarCrianca | desativarCrianca
+ *              | autorizados | salvarAutorizado | excluirAutorizado
+ *              | imagem
+ *   culto:     checkin | checkinVarias | checkout | dia | presencas
+ *   visitante: cadastrar
+ *   voluntário: sala | observacao | saida | aula | aulaHoje
  *
- * Planilha: Criancas · Checkins · Equipe · Dashboard
- * Primeira vez: rodar preparar()
+ * O CÓDIGO DE 3 CARACTERES É PERMANENTE POR CRIANÇA.
+ * Nunca muda entre cultos. Nunca se repete.
  *************************************************************/
 
 var ID_PLANILHA = '1nHgivmkjZGlxKprHb6PTVrA988MG-HFZmJ8FlY6bsZE';
 
-var ABA_CRIANCAS = 'Criancas';
-var ABA_CHECKINS = 'Checkins';
-var ABA_EQUIPE   = 'Equipe';
+var ABA_FAMILIAS   = 'Familias';
+var ABA_CRIANCAS   = 'Criancas';
+var ABA_AUTORIZADOS = 'Autorizados';
+var ABA_CHECKINS   = 'Checkins';
+var ABA_EQUIPE     = 'Equipe';
+var ABA_PRESENCAS  = 'Presencas';
+var ABA_AULAS      = 'Aulas';
+var ABA_FOTOS      = 'Fotos';
 
-var CAB_CRIANCAS = [
-  'ID', 'Nome completo da criança', 'Nascimento', 'Idade', 'Sexo', 'Sala',
-  'Responsável', 'Telefone / WhatsApp', 'Necessidade / alergia',
-  'Autorizados a buscar', 'Mãe', 'Pai', 'Apelido', 'Bairro',
-  'Cadastrado em', 'Ativo', 'Uso de imagem'
+var CAB_FOTOS = ['ID da criança', 'Foto', 'Atualizado em'];
+
+var CAB_FAMILIAS = [
+  'ID', 'Responsável', 'Telefone', 'E-mail', 'Parentesco',
+  'Ciência de contato', 'Primeira visita', 'Última visita', 'Visitas',
+  'Visitante', 'Consentimento LGPD', 'Ativo'
 ];
 
+var CAB_CRIANCAS = [
+  'ID', 'Código', 'Nome completo', 'Nascimento', 'Idade', 'Sexo', 'Sala',
+  'Família', 'Responsável', 'Telefone',
+  'Alergia', 'Qual alergia',
+  'Restrição alimentar', 'Qual restrição',
+  'Necessidade específica', 'Qual necessidade',
+  'Orientação aos professores',
+  'Autorizados a buscar', 'Mãe', 'Pai', 'Apelido', 'Bairro',
+  'Cadastrado em', 'Ativo', 'Uso de imagem',
+  'Necessidade / alergia'
+];
+
+var CAB_AUTORIZADOS = ['Família', 'ID da criança', 'Nome', 'Telefone', 'Parentesco', 'Ativo'];
+
 var CAB_CHECKINS = [
-  'Carimbo de data/hora', 'ID da criança', 'Nome', 'Sala', 'Código',
+  'Carimbo de data/hora', 'ID da criança', 'Nome', 'Sala', 'Código', 'Código do dia',
   'Entrada', 'Saída', 'Culto', 'Observação do voluntário', 'Registrado por',
-  'WhatsApp do dia'
+  'WhatsApp do dia', 'Retirado por', 'Parentesco de quem retirou'
 ];
 
 var CAB_EQUIPE = ['Nome', 'Sala(s)', 'Função'];
 
-/* Faixas etárias. A sala é sempre CALCULADA pela data de nascimento. */
+var CAB_PRESENCAS = [
+  'Data', 'Dia da semana', 'Culto', 'Sala', 'Criança',
+  'Entrada', 'Saída', 'Observação?', 'Observação', 'Responsável',
+  'WhatsApp do dia', 'Voluntários na aula'
+];
+
+var CAB_AULAS = ['Data', 'Dia da semana', 'Culto', 'Sala', 'Voluntário', 'Registrado em'];
+
+/* Turmas. A sala é SEMPRE calculada pela data de nascimento. */
 var SALAS = [
   { nome: 'Kids',     min: 3,  max: 6,  cor: '#F6C600', idade: '3 a 6 anos' },
   { nome: 'Juniores', min: 7,  max: 9,  cor: '#F25940', idade: '7 a 9 anos' },
   { nome: 'Link',     min: 10, max: 13, cor: '#3753D2', idade: '10 a 13 anos' }
 ];
 
-var OPCOES_SEXO = ['Feminino', 'Masculino'];
-
-var ALFABETO_CODIGO = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // sem I, O, 0, 1
-
-/* Cultos que TEM Kids. O Legacy (sabado) nao tem, por isso nao entra --
-   um culto de sabado cai em "Outro". */
 var CULTOS = ['Culto Fé', 'Família Manhã', 'Família Noite', 'Outro'];
 
-var ABA_PRESENCAS = 'Presencas';
-var ABA_AULAS = 'Aulas';
+/* sem I, O, 0, 1 — evita confusão na conferência presencial */
+var ALFABETO_CODIGO = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
-var CAB_AULAS = ['Data', 'Dia da semana', 'Culto', 'Sala', 'Voluntário', 'Registrado em'];
-
-var CAB_PRESENCAS = [
-  'Data', 'Dia da semana', 'Culto', 'Sala', 'Criança',
-  'Entrada', 'Saída', 'Observação?', 'Observação', 'Responsável', 'WhatsApp do dia',
-  'Voluntários na aula'
-];
+var DIAS_SEMANA = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
 
 
 /* ==========================================================
- * PREPARAR — rodar uma vez
+ * PREPARAR
  * ========================================================== */
 function preparar() {
   var ss = planilha();
+
+  garantirAba(ABA_FAMILIAS, CAB_FAMILIAS);
   garantirAba(ABA_CRIANCAS, CAB_CRIANCAS);
+  garantirAba(ABA_AUTORIZADOS, CAB_AUTORIZADOS);
   garantirAba(ABA_CHECKINS, CAB_CHECKINS);
-  garantirColuna(ABA_CHECKINS, 'WhatsApp do dia');
+  garantirAba(ABA_EQUIPE, CAB_EQUIPE);
   garantirAba(ABA_PRESENCAS, CAB_PRESENCAS);
   garantirAba(ABA_AULAS, CAB_AULAS);
-  garantirColuna(ABA_CRIANCAS, 'Uso de imagem');
+  garantirAba(ABA_FOTOS, CAB_FOTOS);
+
+  // colunas que chegaram depois
+  garantirColuna(ABA_CRIANCAS, 'Código');
+  garantirColuna(ABA_CRIANCAS, 'Família');
+  garantirColuna(ABA_CRIANCAS, 'Alergia');
+  garantirColuna(ABA_CRIANCAS, 'Qual alergia');
+  garantirColuna(ABA_CRIANCAS, 'Restrição alimentar');
+  garantirColuna(ABA_CRIANCAS, 'Qual restrição');
+  garantirColuna(ABA_CRIANCAS, 'Necessidade específica');
+  garantirColuna(ABA_CRIANCAS, 'Qual necessidade');
+  garantirColuna(ABA_CRIANCAS, 'Orientação aos professores');
+  garantirColuna(ABA_CHECKINS, 'Código do dia');
+  garantirColuna(ABA_CHECKINS, 'WhatsApp do dia');
+  garantirColuna(ABA_CHECKINS, 'Retirado por');
+  garantirColuna(ABA_CHECKINS, 'Parentesco de quem retirou');
   garantirColuna(ABA_PRESENCAS, 'Voluntários na aula');
-  garantirAba(ABA_EQUIPE, CAB_EQUIPE);
+
+  var r = garantirCodigos();     // código permanente para quem ainda não tem
+  var f = migrarFamilias();      // cria a família de quem já estava na base
 
   return 'Planilha pronta.\n\nAbas: ' +
     ss.getSheets().map(function (a) { return a.getName(); }).join(', ') +
-    '\n\nAgora publique: Implantar > Nova implantação > App da Web > ' +
-    'Executar como "eu" > Acesso "qualquer pessoa" > Implantar.';
+    '\n\nCódigos gerados: ' + r.gerados +
+    '\nFamílias criadas: ' + f.criadas;
 }
 
 
@@ -89,13 +132,30 @@ function preparar() {
 function doGet(e) {
   var acao = (e && e.parameter && e.parameter.api) || '';
   var saida;
-
   try {
-    saida = rotear(acao, e.parameter || {});
+    saida = rotear(acao, (e && e.parameter) || {});
   } catch (err) {
     saida = { erro: err && err.message ? err.message : String(err) };
   }
+  return ContentService
+    .createTextOutput(JSON.stringify(saida))
+    .setMimeType(ContentService.MimeType.JSON);
+}
 
+// POST em text/plain: sem preflight de CORS e sem limite de tamanho de URL.
+// É por aqui que a foto da criança chega.
+function doPost(e) {
+  var saida;
+  try {
+    var corpo = {};
+    try {
+      corpo = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    } catch (x) { corpo = {}; }
+    var acao = corpo.api || (e && e.parameter && e.parameter.api) || '';
+    saida = rotear(acao, corpo.parametros || corpo || {});
+  } catch (err) {
+    saida = { erro: err && err.message ? err.message : String(err) };
+  }
   return ContentService
     .createTextOutput(JSON.stringify(saida))
     .setMimeType(ContentService.MimeType.JSON);
@@ -104,21 +164,42 @@ function doGet(e) {
 
 function rotear(acao, p) {
   switch (acao) {
-    case 'salas':    return { salas: SALAS, sexos: OPCOES_SEXO };
-    case 'cultos':   return { cultos: CULTOS, sugerido: cultoSugerido() };
-    case 'presencas': return atualizarPresencas();
-    case 'aula':     return gravarAula(p);
-    case 'aulaHoje': return lerAulaDeHoje(p);
-    case 'equipe':   return lerEquipe();
-    case 'buscar':   return buscarPorTelefone(p.telefone);
-    case 'nomes':    return buscarPorNome(p);
-    case 'cadastrar': return cadastrar(p);
-    case 'checkin':  return fazerCheckin(p);
-    case 'checkout': return fazerCheckout(p);
-    case 'saida':    return marcarSaida(p);
-    case 'sala':     return listaDaSala(p);
+    /* base */
+    case 'salas':     return { salas: listaDeSalas() };
+    case 'cultos':    return { cultos: CULTOS, sugerido: cultoSugerido() };
+    case 'equipe':    return lerEquipe();
+
+    /* família */
+    case 'entrar':          return entrar(p);
+    case 'familia':         return dadosFamilia(p);
+    case 'atualizarFamilia': return atualizarFamilia(p);
+    case 'adicionarCrianca': return adicionarCrianca(p);
+    case 'atualizarCrianca': return atualizarCrianca(p);
+    case 'desativarCrianca': return desativarCrianca(p);
+    case 'autorizados':      return listarAutorizados(p);
+    case 'salvarAutorizado': return salvarAutorizado(p);
+    case 'excluirAutorizado': return excluirAutorizado(p);
+    case 'imagem':           return salvarImagem(p);
+    case 'foto':             return salvarFoto(p);
+    case 'lerFoto':          return lerFoto(p);
+
+    /* visitante */
+    case 'cadastrar':        return cadastrar(p);
+
+    /* culto */
+    case 'checkin':       return fazerCheckin(p);
+    case 'checkinVarias': return checkinVarias(p);
+    case 'checkout':      return fazerCheckout(p);
+    case 'dia':           return resumoDoDia();
+    case 'presencas':     return atualizarPresencas();
+
+    /* voluntário */
+    case 'sala':       return listaDaSala(p);
     case 'observacao': return gravarObservacao(p);
-    case 'dia':      return resumoDoDia();
+    case 'saida':      return marcarSaida(p);
+    case 'aula':       return gravarAula(p);
+    case 'aulaHoje':   return lerAulaDeHoje(p);
+
     case 'preparar': return { ok: true, msg: preparar() };
     default:         return { erro: 'Ação desconhecida: ' + acao };
   }
@@ -129,10 +210,8 @@ function rotear(acao, p) {
  * PLANILHA
  * ========================================================== */
 function planilha() {
-  // Usa SEMPRE a planilha do Kids pelo ID.
-  // Nao usar getActiveSpreadsheet(): ele devolve a planilha vinculada ao
-  // projeto, que pode ser outra (uma em branco), e o motor le em silencio
-  // uma base vazia.
+  // SEMPRE pelo ID. getActiveSpreadsheet() pode devolver a planilha
+  // vinculada ao projeto (uma em branco) e o motor lê vazio em silêncio.
   return SpreadsheetApp.openById(ID_PLANILHA);
 }
 
@@ -148,277 +227,13 @@ function garantirAba(nome, cabecalho) {
   return aba;
 }
 
-// acrescenta uma coluna no fim da aba se ela ainda nao existir
 function garantirColuna(nomeAba, titulo) {
   var aba = planilha().getSheetByName(nomeAba);
-  if (!aba || aba.getLastRow() === 0) return;
+  if (!aba || aba.getLastRow() === 0) return false;
   var cab = aba.getRange(1, 1, 1, aba.getLastColumn()).getValues()[0];
-  if (acharColuna(cab, [titulo]) >= 0) return;
+  if (acharColuna(cab, [titulo]) >= 0) return false;
   aba.getRange(1, cab.length + 1).setValue(titulo).setFontWeight('bold');
-}
-
-
-/* ==========================================================
- * CULTOS E PRESENÇAS
- * ========================================================== */
-
-/* ==========================================================
- * QUEM ESTÁ NA AULA
- * O voluntário marca quem está com ele na sala naquele culto.
- * Isso vai para a aba Aulas e também para a coluna
- * "Voluntários na aula" da aba Presencas.
- * ========================================================== */
-
-function lerAulas() {
-  var aba = planilha().getSheetByName(ABA_AULAS);
-  if (!aba || aba.getLastRow() < 2) return [];
-  var dados = aba.getDataRange().getValues();
-  var cab = dados[0];
-  var cData = acharColuna(cab, ['data']);
-  var cCulto = acharColuna(cab, ['culto']);
-  var cSala = acharColuna(cab, ['sala']);
-  var cVol = acharColuna(cab, ['voluntario']);
-  var out = [];
-  for (var i = 1; i < dados.length; i++) {
-    var l = dados[i];
-    var vol = String(l[cVol] || '').trim();
-    if (!vol) continue;
-    out.push({
-      linha: i + 1,
-      data: String(l[cData] || '').trim(),
-      culto: String(l[cCulto] || '').trim(),
-      sala: String(l[cSala] || '').trim(),
-      voluntario: vol
-    });
-  }
-  return out;
-}
-
-function hojeTxt() {
-  return Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd/MM/yyyy');
-}
-
-/* Grava (ou corrige) a lista de quem está na aula.
- * p.sala, p.culto, p.voluntarios = "Evelyn; Gabriel"
- */
-function gravarAula(p) {
-  var sala = String(p.sala || '').trim();
-  if (!sala) throw new Error('Escolha a sala.');
-
-  var culto = String(p.culto || cultoIcando()).trim() || 'Outro';
-  var dia = hojeTxt();
-
-  var nomes = String(p.voluntarios || '')
-    .split(/[;,]/)
-    .map(function (n) { return n.trim(); })
-    .filter(function (n) { return !!n; });
-
-  var aba = garantirAba(ABA_AULAS, CAB_AULAS);
-  var dados = aba.getDataRange().getValues();
-
-  // apaga as linhas de hoje para esta sala/culto e regrava
-  for (var i = dados.length - 1; i >= 1; i--) {
-    if (String(dados[i][0] || '').trim() !== dia) continue;
-    if (String(dados[i][2] || '').trim() !== culto) continue;
-    if (String(dados[i][3] || '').trim() !== sala) continue;
-    aba.deleteRow(i + 1);
-  }
-
-  nomes.forEach(function (n) {
-    aba.appendRow([dia, DIAS_SEMANA[new Date().getDay()], culto, sala, n, new Date()]);
-  });
-
-  atualizarPresencas();
-
-  return { ok: true, sala: sala, culto: culto, voluntarios: nomes };
-}
-
-/* Quem já foi marcado hoje nesta sala/culto */
-function lerAulaDeHoje(p) {
-  var sala = String(p.sala || '').trim();
-  var culto = String(p.culto || cultoIcando()).trim() || 'Outro';
-  var dia = hojeTxt();
-
-  var nomes = lerAulas()
-    .filter(function (a) {
-      return a.data === dia && a.sala === sala && a.culto === culto;
-    })
-    .map(function (a) { return a.voluntario; });
-
-  return { sala: sala, culto: culto, data: dia, voluntarios: nomes };
-}
-
-// culto sugerido, usado quando o site não manda nenhum
-function cultoIcando() {
-  return cultoSugerido();
-}
-
-
-// Culto que a data/hora de agora sugere. O pai confirma ou troca na tela.
-function cultoSugerido() {
-  var d = new Date();
-  var dia = d.getDay();
-  var h = d.getHours();
-  if (dia === 0) return h < 13 ? 'Família Manhã' : 'Família Noite';
-  if (dia === 3) return 'Culto Fé';
-  return 'Outro';
-}
-
-var DIAS_SEMANA = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
-
-/* Regrava a aba Presencas a partir dos Checkins.
- * Uma linha por criança em cada culto: data, dia, culto, sala,
- * entrada, saída, se teve observação e qual, responsável e WhatsApp do dia.
- * Roda sozinha a cada check-in; também pode ser chamada por ?api=presencas.
- */
-function atualizarPresencas() {
-  var aba = garantirAba(ABA_PRESENCAS, CAB_PRESENCAS);
-
-  var cks = planilha().getSheetByName(ABA_CHECKINS);
-  if (!cks || cks.getLastRow() < 2) {
-    aba.getRange(2, 1, Math.max(aba.getLastRow(), 2), CAB_PRESENCAS.length).clearContent();
-    return { ok: true, linhas: 0 };
-  }
-
-  var cadastro = {};
-  lerCriancas().forEach(function (c) { cadastro[c.id] = c; });
-
-  var dados = cks.getDataRange().getValues();
-  var cab = dados[0];
-  var cId = acharColuna(cab, ['id da crianca', 'id']);
-  var cNome = acharColuna(cab, ['nome']);
-  var cSala = acharColuna(cab, ['sala']);
-  var cEnt = acharColuna(cab, ['entrada']);
-  var cSai = acharColuna(cab, ['saida']);
-  var cCulto = acharColuna(cab, ['culto']);
-  var cObs = acharColuna(cab, ['observacao']);
-  var cTelDia = acharColuna(cab, ['whatsapp do dia', 'telefone do dia']);
-
-  // quem estava na aula, por data|culto|sala
-  var aulas = {};
-  lerAulas().forEach(function (a) {
-    var k = a.data + '|' + a.culto + '|' + a.sala;
-    if (!aulas[k]) aulas[k] = [];
-    aulas[k].push(a.voluntario);
-  });
-
-  var linhas = [];
-  for (var i = 1; i < dados.length; i++) {
-    var l = dados[i];
-    var ent = l[cEnt];
-    if (!(ent instanceof Date)) continue;
-    var nome = String(l[cNome] || '').trim();
-    if (!nome) continue;
-
-    var id = String(l[cId] || '').trim();
-    var k = cadastro[id] || {};
-    var sai = l[cSai];
-    var obs = cObs >= 0 ? String(l[cObs] || '').trim() : '';
-    var doDia = cTelDia >= 0 ? soDigitos(l[cTelDia]) : '';
-
-    linhas.push([
-      Utilities.formatDate(ent, Session.getScriptTimeZone(), 'dd/MM/yyyy'),
-      DIAS_SEMANA[new Date(ent).getDay()],
-      String(l[cCulto] || 'Outro').trim() || 'Outro',
-      String(l[cSala] || '').trim(),
-      nome,
-      Utilities.formatDate(ent, Session.getScriptTimeZone(), 'HH:mm'),
-      sai instanceof Date ? Utilities.formatDate(sai, Session.getScriptTimeZone(), 'HH:mm') : '',
-      obs ? 'Sim' : 'Não',
-      obs,
-      k.responsavel || '',
-      doDia || soDigitos(k.telefone),
-      (function () {
-        var dt = Utilities.formatDate(ent, Session.getScriptTimeZone(), 'dd/MM/yyyy');
-        var cu = String(l[cCulto] || 'Outro').trim() || 'Outro';
-        var sa = String(l[cSala] || '').trim();
-        var quem = aulas[dt + '|' + cu + '|' + sa] || [];
-        return quem.join(', ');
-      })()
-    ]);
-  }
-
-  // mais recente primeiro
-  linhas.sort(function (a, b) {
-    var da = a[0].split('/').reverse().join('') + a[5];
-    var db = b[0].split('/').reverse().join('') + b[5];
-    return db < da ? -1 : db > da ? 1 : 0;
-  });
-
-  aba.getRange(2, 1, Math.max(aba.getLastRow(), 2), CAB_PRESENCAS.length).clearContent();
-  if (linhas.length) {
-    aba.getRange(2, 1, linhas.length, CAB_PRESENCAS.length).setValues(linhas);
-  }
-  return { ok: true, linhas: linhas.length };
-}
-
-/* Resumo para o site: por culto + data, quais salas e quantas crianças. */
-function resumoPorCulto(p) {
-  var dias = parseInt(p.dias, 10);
-  if (isNaN(dias) || dias <= 0) dias = 30;
-
-  var limite = new Date();
-  limite.setDate(limite.getDate() - dias);
-  limite.setHours(0, 0, 0, 0);
-
-  var cks = planilha().getSheetByName(ABA_CHECKINS);
-  if (!cks || cks.getLastRow() < 2) return { grupos: [] };
-
-  var dados = cks.getDataRange().getValues();
-  var cab = dados[0];
-  var cId = acharColuna(cab, ['id da crianca', 'id']);
-  var cNome = acharColuna(cab, ['nome']);
-  var cSala = acharColuna(cab, ['sala']);
-  var cEnt = acharColuna(cab, ['entrada']);
-  var cSai = acharColuna(cab, ['saida']);
-  var cCulto = acharColuna(cab, ['culto']);
-  var cObs = acharColuna(cab, ['observacao']);
-
-  var mapa = {};
-  for (var i = 1; i < dados.length; i++) {
-    var l = dados[i];
-    var ent = l[cEnt];
-    if (!(ent instanceof Date)) continue;
-    if (ent < limite) continue;
-
-    var diaTxt = Utilities.formatDate(ent, Session.getScriptTimeZone(), 'dd/MM/yyyy');
-    var culto = String(l[cCulto] || 'Outro').trim() || 'Outro';
-    var sala = String(l[cSala] || '').trim();
-    var chave = diaTxt + '|' + culto;
-
-    if (!mapa[chave]) {
-      mapa[chave] = {
-        data: diaTxt,
-        diaSemana: DIAS_SEMANA[new Date(ent).getDay()],
-        culto: culto,
-        total: 0,
-        porSala: {},
-        criancas: []
-      };
-    }
-    var g = mapa[chave];
-    var obs = cObs >= 0 ? String(l[cObs] || '').trim() : '';
-    g.total++;
-    g.porSala[sala] = (g.porSala[sala] || 0) + 1;
-    g.criancas.push({
-      nome: String(l[cNome] || '').trim(),
-      sala: sala,
-      entrada: Utilities.formatDate(ent, Session.getScriptTimeZone(), 'HH:mm'),
-      saida: l[cSai] instanceof Date
-        ? Utilities.formatDate(l[cSai], Session.getScriptTimeZone(), 'HH:mm') : '',
-      observacao: obs
-    });
-  }
-
-  var grupos = [];
-  Object.keys(mapa).forEach(function (k) { grupos.push(mapa[k]); });
-  grupos.sort(function (a, b) {
-    var da = a.data.split('/').reverse().join('') + a.culto;
-    var db = b.data.split('/').reverse().join('') + b.culto;
-    return db < da ? -1 : db > da ? 1 : 0;
-  });
-
-  return { grupos: grupos };
+  return true;
 }
 
 function normalizar(t) {
@@ -444,12 +259,31 @@ function acharColuna(cabecalhos, termos) {
   return -1;
 }
 
+function soDigitos(t) {
+  return String(t || '').replace(/\D/g, '');
+}
+
+function hojeTxt() {
+  return Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd/MM/yyyy');
+}
+
+function horaTxt(d) {
+  return Utilities.formatDate(d || new Date(), Session.getScriptTimeZone(), 'HH:mm');
+}
+
+function pad(n, largura) {
+  var s = String(n);
+  while (s.length < largura) s = '0' + s;
+  return s;
+}
+
 
 /* ==========================================================
- * REGRAS
+ * REGRAS DE IDADE E TURMA
  * ========================================================== */
+// A idade é calculada na data de REFERÊNCIA (o dia do culto), não só hoje.
 function idadeEm(nascimento, ref) {
-  var n = new Date(nascimento);
+  var n = nascimento instanceof Date ? nascimento : new Date(String(nascimento || ''));
   if (isNaN(n.getTime())) return null;
   var r = ref || new Date();
   var anos = r.getFullYear() - n.getFullYear();
@@ -467,41 +301,34 @@ function salaDaIdade(idade) {
   return 'Acima de 13 anos';
 }
 
-function listaDeSalas() {
-  return SALAS.map(function (s) {
-    return { nome: s.nome, cor: s.cor, idade: s.idade };
-  });
+function turmaValida(i) {
+  if (i === null || i === undefined) return false;
+  return i >= SALAS[0].min && i <= SALAS[SALAS.length - 1].max;
 }
 
-// so as salas que tem alguem escalado (na ordem natural: Berçário..Link)
+function listaDeSalas() {
+  return SALAS.map(function (s) { return { nome: s.nome, cor: s.cor, idade: s.idade }; });
+}
+
 function salasAtivas(salas) {
-  return SALAS
-    .map(function (s) { return s.nome; })
+  return SALAS.map(function (s) { return s.nome; })
     .filter(function (n) { return salas.indexOf(n) !== -1; });
 }
 
-function codigoUnico(dia) {
-  var usados = {};
-  var aba = planilha().getSheetByName(ABA_CHECKINS);
-  if (aba && aba.getLastRow() > 1) {
-    var dados = aba.getDataRange().getValues();
-    var cab = dados[0];
-    var cCod = acharColuna(cab, ['codigo']);
-    var cEnt = acharColuna(cab, ['entrada']);
-    for (var i = 1; i < dados.length; i++) {
-      var ent = dados[i][cEnt];
-      if (!(ent instanceof Date)) continue;
-      if (mesmoDia(ent, dia)) usados[String(dados[i][cCod] || '').toUpperCase()] = true;
-    }
-  }
-  for (var t = 0; t < 60; t++) {
-    var c = '';
-    for (var k = 0; k < 3; k++) {
-      c += ALFABETO_CODIGO.charAt(Math.floor(Math.random() * ALFABETO_CODIGO.length));
-    }
-    if (!usados[c]) return c;
-  }
-  return 'X' + Math.floor(Math.random() * 90 + 10);
+function cultoSugerido() {
+  var d = new Date(), dia = d.getDay(), h = d.getHours();
+  if (dia === 0) return h < 13 ? 'Família Manhã' : 'Família Noite';
+  if (dia === 3) return 'Culto Fé';
+  return 'Outro';            // sábado (Legacy) não tem Kids
+}
+
+// "Sim" / "Não" aceitando acento, caixa e variações
+function ehSim(v, padrao) {
+  var t = normalizar(v);
+  if (!t) return padrao === true;
+  if (t === 'sim' || t === 's' || t === 'true') return true;
+  if (t === 'nao' || t === 'n' || t === 'false') return false;
+  return padrao === true;
 }
 
 function mesmoDia(a, b) {
@@ -510,120 +337,411 @@ function mesmoDia(a, b) {
          a.getDate() === b.getDate();
 }
 
-function soDigitos(t) {
-  return String(t || '').replace(/\D/g, '');
+
+/* ==========================================================
+ * CÓDIGO PERMANENTE DE 3 CARACTERES
+ * ========================================================== */
+function codigosEmUso() {
+  var aba = planilha().getSheetByName(ABA_CRIANCAS);
+  var usados = {};
+  if (!aba || aba.getLastRow() < 2) return usados;
+  var dados = aba.getDataRange().getValues();
+  var cab = dados[0];
+  var cCod = acharColuna(cab, ['codigo']);
+  if (cCod < 0) return usados;
+  for (var i = 1; i < dados.length; i++) {
+    var c = String(dados[i][cCod] || '').trim().toUpperCase();
+    if (c) usados[c] = true;
+  }
+  return usados;
+}
+
+// Gera um código que ainda não existe. Nunca previsível.
+function codigoPermanente(usados) {
+  usados = usados || codigosEmUso();
+  for (var t = 0; t < 500; t++) {
+    var c = '';
+    for (var k = 0; k < 3; k++) {
+      c += ALFABETO_CODIGO.charAt(Math.floor(Math.random() * ALFABETO_CODIGO.length));
+    }
+    if (!usados[c]) { usados[c] = true; return c; }
+  }
+  throw new Error('Não consegui gerar um código livre. Tente novamente.');
+}
+
+// Dá código permanente a quem ainda não tem (base antiga).
+function garantirCodigos() {
+  var aba = planilha().getSheetByName(ABA_CRIANCAS);
+  if (!aba || aba.getLastRow() < 2) return { gerados: 0 };
+  var dados = aba.getDataRange().getValues();
+  var cab = dados[0];
+  var cCod = acharColuna(cab, ['codigo']);
+  var cNome = acharColuna(cab, ['nome completo', 'nome']);
+  if (cCod < 0) return { gerados: 0 };
+
+  var usados = codigosEmUso();
+  var gerados = 0;
+  for (var i = 1; i < dados.length; i++) {
+    var nome = String(dados[i][cNome] || '').trim();
+    if (!nome) continue;
+    if (String(dados[i][cCod] || '').trim()) continue;
+    aba.getRange(i + 1, cCod + 1).setValue(codigoPermanente(usados));
+    gerados++;
+  }
+  return { gerados: gerados };
+}
+
+
+/* ==========================================================
+ * FAMÍLIAS
+ * ========================================================== */
+function lerFamilias() {
+  var aba = planilha().getSheetByName(ABA_FAMILIAS);
+  if (!aba || aba.getLastRow() < 2) return [];
+  var d = aba.getDataRange().getValues();
+  var cab = d[0];
+  var cId = acharColuna(cab, ['id']);
+  var cNome = acharColuna(cab, ['responsavel']);
+  var cTel = acharColuna(cab, ['telefone']);
+  var cEmail = acharColuna(cab, ['e mail', 'email']);
+  var cPar = acharColuna(cab, ['parentesco']);
+  var cCien = acharColuna(cab, ['ciencia']);
+  var cPrim = acharColuna(cab, ['primeira visita']);
+  var cUlt = acharColuna(cab, ['ultima visita']);
+  var cVis = acharColuna(cab, ['visitas']);
+  var cVisit = acharColuna(cab, ['visitante']);
+  var cLgpd = acharColuna(cab, ['lgpd']);
+  var cAtivo = acharColuna(cab, ['ativo']);
+
+  var out = [];
+  for (var i = 1; i < d.length; i++) {
+    var l = d[i];
+    var tel = soDigitos(l[cTel]);
+    if (!tel) continue;
+    out.push({
+      linha: i + 1,
+      id: String(l[cId] || '').trim(),
+      responsavel: String(l[cNome] || '').trim(),
+      telefone: tel,
+      email: cEmail >= 0 ? String(l[cEmail] || '').trim() : '',
+      parentesco: cPar >= 0 ? String(l[cPar] || '').trim() : '',
+      ciencia: cCien >= 0 ? String(l[cCien] || '').trim() : '',
+      primeiraVisita: cPrim >= 0 ? String(l[cPrim] || '').trim() : '',
+      ultimaVisita: cUlt >= 0 ? String(l[cUlt] || '').trim() : '',
+      visitas: cVis >= 0 ? parseInt(l[cVis], 10) || 0 : 0,
+      visitante: cVisit >= 0 ? ehSim(l[cVisit], false) : false,
+      lgpd: cLgpd >= 0 ? String(l[cLgpd] || '').trim() : '',
+      ativo: cAtivo >= 0 ? ehSim(l[cAtivo], true) : true
+    });
+  }
+  return out;
+}
+
+function acharFamiliaPorTelefone(tel) {
+  var alvo = soDigitos(tel);
+  if (alvo.length < 10) return null;
+  alvo = alvo.slice(-11);
+  var todas = lerFamilias();
+  for (var i = 0; i < todas.length; i++) {
+    if (todas[i].telefone.slice(-11) === alvo) return todas[i];
+  }
+  return null;
+}
+
+function proximoIdFamilia() {
+  var n = 1;
+  lerFamilias().forEach(function (f) {
+    var x = parseInt(String(f.id || '').replace(/\D/g, ''), 10);
+    if (!isNaN(x) && x >= n) n = x + 1;
+  });
+  return 'F' + pad(n, 4);
+}
+
+function criarFamilia(dados) {
+  var aba = garantirAba(ABA_FAMILIAS, CAB_FAMILIAS);
+  var id = proximoIdFamilia();
+  var linha = [];
+  var cab = aba.getRange(1, 1, 1, aba.getLastColumn()).getValues()[0];
+  for (var c = 0; c < cab.length; c++) linha.push('');
+
+  function poe(termos, valor) {
+    var col = acharColuna(cab, termos);
+    if (col >= 0) linha[col] = valor;
+  }
+  poe(['id'], id);
+  poe(['responsavel'], dados.responsavel || '');
+  poe(['telefone'], soDigitos(dados.telefone));
+  poe(['email', 'e mail'], dados.email || '');
+  poe(['parentesco'], dados.parentesco || '');
+  poe(['ciencia'], dados.ciencia || '');
+  poe(['primeira visita'], hojeTxt());
+  poe(['ultima visita'], hojeTxt());
+  poe(['visitas'], 1);          // o dia do cadastro ja e a primeira visita
+  poe(['visitante'], dados.visitante ? 'Sim' : 'Não');
+  poe(['lgpd'], dados.lgpd || '');
+  poe(['ativo'], 'Sim');
+
+  aba.appendRow(linha);
+  return id;
+}
+
+function tocarVisita(familia) {
+  if (!familia || !familia.linha) return;
+  var aba = planilha().getSheetByName(ABA_FAMILIAS);
+  if (!aba) return;
+  var cab = aba.getRange(1, 1, 1, aba.getLastColumn()).getValues()[0];
+  var cUlt = acharColuna(cab, ['ultima visita']);
+  var cVis = acharColuna(cab, ['visitas']);
+  var hoje = hojeTxt();
+  if (cUlt >= 0 && String(aba.getRange(familia.linha, cUlt + 1).getValue() || '') !== hoje) {
+    aba.getRange(familia.linha, cUlt + 1).setValue(hoje);
+    if (cVis >= 0) {
+      var n = parseInt(aba.getRange(familia.linha, cVis + 1).getValue(), 10) || 0;
+      aba.getRange(familia.linha, cVis + 1).setValue(n + 1);
+    }
+  }
+}
+
+// Base antiga: quem já estava em Criancas ganha uma família pelo telefone.
+function migrarFamilias() {
+  var criancas = lerCriancas();
+  var existentes = {};
+  lerFamilias().forEach(function (f) { existentes[f.telefone.slice(-11)] = f; });
+
+  var criadas = 0;
+  var cache = {};
+  criancas.forEach(function (c) {
+    var tel = soDigitos(c.telefone);
+    if (tel.length < 10) return;
+    var chave = tel.slice(-11);
+    if (existentes[chave] || cache[chave]) return;
+
+    var id = criarFamilia({
+      responsavel: c.responsavel || c.nome,
+      telefone: tel,
+      visitante: false,
+      lgpd: 'Migração da base anterior'
+    });
+    cache[chave] = id;
+    criadas++;
+  });
+
+  // liga cada criança à família encontrada
+  var aba = planilha().getSheetByName(ABA_CRIANCAS);
+  if (!aba || aba.getLastRow() < 2) return { criadas: criadas };
+  var d = aba.getDataRange().getValues();
+  var cab = d[0];
+  var cFam = acharColuna(cab, ['familia']);
+  var cTel = acharColuna(cab, ['telefone']);
+  var cIdF = acharColuna(cab, ['familia']);
+  if (cFam < 0) return { criadas: criadas };
+
+  var porTel = {};
+  lerFamilias().forEach(function (f) { porTel[f.telefone.slice(-11)] = f.id; });
+
+  for (var i = 1; i < d.length; i++) {
+    var tel = soDigitos(d[i][cTel]);
+    if (!tel) continue;
+    var fid = porTel[tel.slice(-11)];
+    if (!fid) continue;
+    if (String(d[i][cFam] || '').trim()) continue;
+    aba.getRange(i + 1, cFam + 1).setValue(fid);
+  }
+  return { criadas: criadas };
 }
 
 
 /* ==========================================================
  * CRIANÇAS
  * ========================================================== */
-function lerCriancas() {
+function lerCriancas(ref) {
   var aba = planilha().getSheetByName(ABA_CRIANCAS);
   if (!aba || aba.getLastRow() < 2) return [];
 
-  var dados = aba.getDataRange().getValues();
-  var cab = dados[0];
+  var d = aba.getDataRange().getValues();
+  var cab = d[0];
   var cId = acharColuna(cab, ['id']);
-  var cNome = acharColuna(cab, ['nome']);
+  var cCod = acharColuna(cab, ['codigo']);
+  var cNome = acharColuna(cab, ['nome completo', 'nome']);
   var cNasc = acharColuna(cab, ['nascimento']);
-  var cIdade = acharColuna(cab, ['idade']);
   var cSexo = acharColuna(cab, ['sexo']);
   var cSala = acharColuna(cab, ['sala']);
+  var cFam = acharColuna(cab, ['familia']);
   var cResp = acharColuna(cab, ['responsavel']);
-  var cTel = acharColuna(cab, ['telefone', 'whatsapp']);
-  var cNec = acharColuna(cab, ['necessidade', 'alergia']);
+  var cTel = acharColuna(cab, ['telefone']);
+  var cAler = acharColuna(cab, ['alergia']);
+  var cQualAler = acharColuna(cab, ['qual alergia']);
+  var cRest = acharColuna(cab, ['restricao alimentar']);
+  var cQualRest = acharColuna(cab, ['qual restricao']);
+  var cNec = acharColuna(cab, ['necessidade especifica']);
+  var cQualNec = acharColuna(cab, ['qual necessidade']);
+  var cOrient = acharColuna(cab, ['orientacao aos professores', 'orientacao']);
+  var cAutor = acharColuna(cab, ['autorizados a buscar']);
+  var cImagem = acharColuna(cab, ['uso de imagem', 'imagem']);
   var cAtivo = acharColuna(cab, ['ativo']);
+  var cLegado = acharColuna(cab, ['necessidade alergia']);
 
-  var hoje = new Date();
   var out = [];
-  for (var i = 1; i < dados.length; i++) {
-    var l = dados[i];
+  for (var i = 1; i < d.length; i++) {
+    var l = d[i];
     var nome = String(l[cNome] || '').trim();
     if (!nome) continue;
 
-    var nasc = l[cNasc] instanceof Date ? l[cNasc] : new Date(String(l[cNasc] || ''));
-    if (isNaN(nasc.getTime())) nasc = null;
-    var idade = nasc ? idadeEm(nasc, hoje) : null;
+    var nasc = l[cNasc] instanceof Date ? l[cNasc] : null;
+    if (!nasc) {
+      var m = String(l[cNasc] || '').match(/(\d{2})[\/\-](\d{2})[\/\-](\d{4})/);
+      if (m) nasc = new Date(+m[3], +m[2] - 1, +m[1]);
+    }
+    if (nasc && isNaN(nasc.getTime())) nasc = null;
+
+    var idade = nasc ? idadeEm(nasc, ref || new Date()) : null;
+
+    var textoNecessidade = cNecessidadeTexto(cQualAler, cQualRest, cQualNec, cLegado, l);
 
     out.push({
       linha: i + 1,
       id: String(l[cId] || '').trim(),
+      codigo: String(l[cCod] || '').trim().toUpperCase(),
       nome: nome,
       nascimento: nasc,
       nascimentoTxt: nasc
         ? Utilities.formatDate(nasc, Session.getScriptTimeZone(), 'dd/MM/yyyy') : '',
       idade: idade,
       sexo: cSexo >= 0 ? String(l[cSexo] || '') : '',
-      sala: cSala >= 0 && String(l[cSala] || '').trim()
+      sala: (cSala >= 0 && String(l[cSala] || '').trim())
         ? String(l[cSala]).trim() : salaDaIdade(idade),
+      familia: cFam >= 0 ? String(l[cFam] || '').trim() : '',
       responsavel: cResp >= 0 ? String(l[cResp] || '') : '',
-      telefone: cTel >= 0 ? String(l[cTel] || '') : '',
-      necessidade: cNec >= 0 ? String(l[cNec] || '') : '',
-      ativo: cAtivo >= 0 ? String(l[cAtivo] || '').toLowerCase() !== 'nao' : true
+      telefone: cTel >= 0 ? soDigitos(l[cTel]) : '',
+      alergia: cAler >= 0 ? String(l[cAler] || '').trim() : '',
+      qualAlergia: cQualAler >= 0 ? String(l[cQualAler] || '').trim() : '',
+      restricao: cRest >= 0 ? String(l[cRest] || '').trim() : '',
+      qualRestricao: cQualRest >= 0 ? String(l[cQualRest] || '').trim() : '',
+      necessidade: cNec >= 0 ? String(l[cNec] || '').trim() : '',
+      qualNecessidade: cQualNec >= 0 ? String(l[cQualNec] || '').trim() : '',
+      orientacao: cOrient >= 0 ? String(l[cOrient] || '').trim() : '',
+      necessidadeTexto: textoNecessidade,
+      autorizados: cAutor >= 0 ? String(l[cAutor] || '').trim() : '',
+      imagem: cImagem >= 0 ? String(l[cImagem] || '').trim() : '',
+      ativo: cAtivo >= 0 ? ehSim(l[cAtivo], true) : true
     });
   }
   return out;
 }
 
+function cNecessidadeTexto(cQualAler, cQualRest, cQualNec, cLegado, l) {
+  var partes = [];
+  function acrescenta(col) {
+    if (col < 0) return;
+    var v = String(l[col] || '').trim();
+    if (v) partes.push(v);
+  }
+  acrescenta(cQualAler);
+  acrescenta(cQualRest);
+  acrescenta(cQualNec);
+  if (!partes.length) acrescenta(cLegado);
+  // tira repetição mantendo a ordem
+  var vistos = {};
+  return partes.filter(function (t) {
+    var k = normalizar(t);
+    if (vistos[k]) return false;
+    vistos[k] = true;
+    return true;
+  }).join(' · ');
+}
 
-function buscarPorTelefone(telefone) {
-  var alvo = soDigitos(telefone);
-  if (alvo.length < 10) throw new Error('Informe o WhatsApp com DDD.');
-
-  var todas = lerCriancas().filter(function (c) {
-    return c.ativo && soDigitos(c.telefone) === alvo;
+function proximoIdCrianca() {
+  var n = 1;
+  lerCriancas().forEach(function (c) {
+    var x = parseInt(String(c.id || '').replace(/\D/g, ''), 10);
+    if (!isNaN(x) && x >= n) n = x + 1;
   });
+  return 'K' + pad(n, 4);
+}
 
-  if (!todas.length) return { encontrou: false, criancas: [] };
+function porFamilia(idFamilia) {
+  var fid = String(idFamilia || '').trim();
+  if (!fid) return [];
+  return lerCriancas().filter(function (c) { return c.familia === fid; });
+}
 
-  return {
-    encontrou: true,
-    responsavel: todas[0].responsavel,
-    criancas: todas.map(function (c) { return comStatusDoDia(c); })
-  };
+function acharCrianca(id) {
+  var alvo = String(id || '').trim();
+  var todas = lerCriancas();
+  for (var i = 0; i < todas.length; i++) {
+    if (todas[i].id === alvo) return todas[i];
+  }
+  return null;
+}
+
+function linhaPorCodigo(codigo) {
+  var alvo = String(codigo || '').trim().toUpperCase();
+  if (!alvo) return null;
+  var todas = lerCriancas();
+  for (var i = 0; i < todas.length; i++) {
+    if (todas[i].codigo === alvo) return todas[i];
+  }
+  return null;
 }
 
 
-
 /* ==========================================================
- * BUSCA POR NOME (o pai escolhe a criança na lista)
- * Devolve só o necessário para ele reconhecer o filho:
- * nome, sala e idade. Nada de telefone nem CPF de outra família.
+ * CADASTRO (visitante ou família nova)
  * ========================================================== */
-function buscarPorNome(p) {
-  var q = normalizar(p.q || '');
-  if (q.length < 2) return { pessoas: [] };
+function validarFilho(f) {
+  var nome = String(f.nome || '').trim();
+  if (!nome) throw new Error('Toda criança precisa de nome completo.');
 
-  var todas = lerCriancas().filter(function (c) { return c.ativo; });
+  var nasc = new Date(String(f.nascimento || ''));
+  if (isNaN(nasc.getTime())) {
+    throw new Error('Informe a data de nascimento de ' + nome + '.');
+  }
+  var idade = idadeEm(nasc, new Date());
+  if (idade === null) throw new Error('Data de nascimento inválida para ' + nome + '.');
 
-  var achadas = todas.filter(function (c) {
-    return normalizar(c.nome).indexOf(q) !== -1;
-  });
+  var imagem = String(f.imagem || '').trim();
+  if (!imagem) throw new Error('Informe se autoriza o uso da imagem de ' + nome + '.');
 
-  // se veio nome + sobrenome, tenta casar as duas palavras em qualquer ordem
-  if (!achadas.length && q.indexOf(' ') !== -1) {
-    var partes = q.split(' ').filter(function (x) { return x.length > 1; });
-    achadas = todas.filter(function (c) {
-      var n = normalizar(c.nome);
-      return partes.every(function (t) { return n.indexOf(t) !== -1; });
-    });
+  return { nome: nome, nasc: nasc, idade: idade, imagem: imagem };
+}
+
+function gravarCrianca(aba, cab, dados) {
+  var linha = [];
+  for (var c = 0; c < cab.length; c++) linha.push('');
+
+  function poe(termos, valor) {
+    var col = acharColuna(cab, termos);
+    if (col >= 0) linha[col] = valor;
   }
 
-  achadas.sort(function (a, b) { return a.nome < b.nome ? -1 : 1; });
+  poe(['id'], dados.id);
+  poe(['codigo'], dados.codigo);
+  poe(['nome completo', 'nome'], dados.nome);
+  poe(['nascimento'], dados.nasc);
+  poe(['idade'], dados.idade);
+  poe(['sexo'], dados.sexo || '');
+  poe(['sala'], salaDaIdade(dados.idade));
+  poe(['familia'], dados.familia);
+  poe(['responsavel'], dados.responsavel);
+  poe(['telefone'], dados.telefone);
+  poe(['alergia'], dados.alergia);
+  poe(['qual alergia'], dados.qualAlergia);
+  poe(['restricao alimentar'], dados.restricao);
+  poe(['qual restricao'], dados.qualRestricao);
+  poe(['necessidade especifica'], dados.necessidade);
+  poe(['qual necessidade'], dados.qualNecessidade);
+  poe(['orientacao aos professores', 'orientacao'], dados.orientacao);
+  poe(['autorizados a buscar'], dados.autorizados || '');
+  poe(['cadastrado em'], new Date());
+  poe(['ativo'], 'Sim');
+  poe(['uso de imagem', 'imagem'], dados.imagem);
 
-  return {
-    pessoas: achadas.slice(0, 15).map(function (c) {
-      return { id: c.id, nome: c.nome, sala: c.sala, idade: c.idade };
-    })
-  };
+  aba.appendRow(linha);
 }
 
 function cadastrar(p) {
   var filhos = [];
-  try {
-    filhos = JSON.parse(p.filhos || '[]');
-  } catch (e) {
+  try { filhos = JSON.parse(p.filhos || '[]'); } catch (e) {
     throw new Error('Não consegui ler os dados das crianças.');
   }
   if (!filhos.length) throw new Error('Cadastre pelo menos uma criança.');
@@ -633,7 +751,36 @@ function cadastrar(p) {
   var resp = String(p.responsavel || '').trim();
   if (!resp) throw new Error('Informe o nome do responsável.');
 
+  // não duplicar família
+  var familia = acharFamiliaPorTelefone(tel);
+  var idFamilia;
+  var familiaNova = false;
+
+  if (!familia) {
+    idFamilia = criarFamilia({
+      responsavel: resp,
+      telefone: tel,
+      email: p.email || '',
+      parentesco: p.parentesco || '',
+      ciencia: p.ciencia || '',
+      lgpd: p.lgpd || 'Sim',
+      visitante: p.visitante ? true : false
+    });
+    familiaNova = true;
+  } else {
+    idFamilia = familia.id;
+    // atualiza o que veio e estava vazio
+    if (p.email || p.parentesco || p.ciencia) {
+      atualizarFamilia({
+        telefone: tel, email: p.email, parentesco: p.parentesco,
+        ciencia: p.ciencia, id: idFamilia
+      });
+    }
+  }
+
   var aba = garantirAba(ABA_CRIANCAS, CAB_CRIANCAS);
+  var cab = aba.getRange(1, 1, 1, aba.getLastColumn()).getValues()[0];
+  var usados = codigosEmUso();
   var existentes = lerCriancas();
   var proximo = 1;
   existentes.forEach(function (c) {
@@ -644,67 +791,654 @@ function cadastrar(p) {
   var criados = [];
   for (var i = 0; i < filhos.length; i++) {
     var f = filhos[i];
-    var nome = String(f.nome || '').trim();
-    if (!nome) throw new Error('Toda criança precisa de nome completo.');
+    var v = validarFilho(f);
 
-    var nasc = new Date(String(f.nascimento || ''));
-    if (isNaN(nasc.getTime())) throw new Error('Informe a data de nascimento de ' + nome + '.');
+    // já existe nesta família? (mesmo nome e mesma data) -> não duplica
+    var jaTem = existentes.filter(function (c) {
+      return c.familia === idFamilia &&
+             normalizar(c.nome) === normalizar(v.nome) &&
+             c.nascimentoTxt === Utilities.formatDate(v.nasc, Session.getScriptTimeZone(), 'dd/MM/yyyy');
+    })[0];
 
-    var idade = idadeEm(nasc, new Date());
-    if (idade === null) throw new Error('Data de nascimento inválida para ' + nome + '.');
-
-    var imagem = String(f.imagem || '').trim();
-    if (!imagem) {
-      throw new Error('Informe se autoriza o uso da imagem de ' + nome + '.');
+    if (jaTem) {
+      criados.push({ id: jaTem.id, nome: jaTem.nome, sala: jaTem.sala, codigo: jaTem.codigo, jaExistia: true });
+      continue;
     }
 
     var id = 'K' + pad(proximo++, 4);
-    var sala = salaDaIdade(idade);
+    var codigo = codigoPermanente(usados);
 
-    // monta a linha pelo NOME da coluna, para não desalinhar se a
-    // planilha ganhar colunas novas
-    var cab = aba.getRange(1, 1, 1, aba.getLastColumn()).getValues()[0];
-    var linha = [];
-    for (var c = 0; c < cab.length; c++) linha.push('');
+    gravarCrianca(aba, cab, {
+      id: id,
+      codigo: codigo,
+      nome: v.nome,
+      nasc: v.nasc,
+      idade: v.idade,
+      sexo: f.sexo || '',
+      familia: idFamilia,
+      responsavel: resp,
+      telefone: tel,
+      alergia: String(f.alergia || '').trim(),
+      qualAlergia: String(f.qualAlergia || '').trim(),
+      restricao: String(f.restricao || '').trim(),
+      qualRestricao: String(f.qualRestricao || '').trim(),
+      necessidade: String(f.necessidade || '').trim(),
+      qualNecessidade: String(f.qualNecessidade || '').trim(),
+      orientacao: String(f.orientacao || '').trim(),
+      autorizados: String(f.autorizados || '').trim(),
+      imagem: v.imagem
+    });
 
-    function poe(termos, valor) {
-      var col = acharColuna(cab, termos);
-      if (col >= 0) linha[col] = valor;
-    }
-    poe(['id'], id);
-    poe(['nome'], nome);
-    poe(['nascimento'], nasc);
-    poe(['idade'], idade);
-    poe(['sexo'], String(f.sexo || ''));
-    poe(['sala'], sala);
-    poe(['responsavel'], resp);
-    poe(['telefone', 'whatsapp'], tel);
-    poe(['necessidade', 'alergia'], String(f.necessidade || ''));
-    poe(['autorizados'], String(f.autorizados || ''));
-    poe(['mae'], String(f.mae || ''));
-    poe(['pai'], String(f.pai || ''));
-    poe(['apelido'], String(f.apelido || ''));
-    poe(['bairro'], String(f.bairro || ''));
-    poe(['cadastrado'], new Date());
-    poe(['ativo'], 'Sim');
-    poe(['uso de imagem', 'imagem'], String(f.imagem || ''));
+    // pessoas autorizadas a buscar
+    var auts = [];
+    try { auts = JSON.parse(f.autorizadosLista || '[]'); } catch (e) { auts = []; }
+    auts.forEach(function (a) {
+      if (a && String(a.nome || '').trim()) {
+        gravarAutorizadoLinha({ familia: idFamilia, crianca: id, nome: a.nome,
+          telefone: a.telefone, parentesco: a.parentesco });
+      }
+    });
 
-    aba.appendRow(linha);
-    criados.push({ id: id, nome: nome, sala: sala, idade: idade });
+    criados.push({
+      id: id, nome: v.nome, sala: salaDaIdade(v.idade),
+      idade: v.idade, codigo: codigo, familia: idFamilia
+    });
   }
 
-  return { ok: true, criados: criados };
-}
-
-function pad(n, largura) {
-  var s = String(n);
-  while (s.length < largura) s = '0' + s;
-  return s;
+  return {
+    ok: true,
+    familia: idFamilia,
+    familiaNova: familiaNova,
+    responsavel: resp,
+    telefone: tel,
+    criados: criados
+  };
 }
 
 
 /* ==========================================================
- * CHECK-IN / CHECK-OUT
+ * AUTORIZADOS A BUSCAR
+ * ========================================================== */
+function gravarAutorizadoLinha(a) {
+  var aba = garantirAba(ABA_AUTORIZADOS, CAB_AUTORIZADOS);
+  aba.appendRow([
+    a.familia || '', a.crianca || '', String(a.nome || '').trim(),
+    soDigitos(a.telefone), String(a.parentesco || '').trim(), 'Sim'
+  ]);
+}
+
+function lerAutorizados() {
+  var aba = planilha().getSheetByName(ABA_AUTORIZADOS);
+  if (!aba || aba.getLastRow() < 2) return [];
+  var d = aba.getDataRange().getValues();
+  var cab = d[0];
+  var cFam = acharColuna(cab, ['familia']);
+  var cCri = acharColuna(cab, ['id da crianca', 'crianca']);
+  var cNome = acharColuna(cab, ['nome']);
+  var cTel = acharColuna(cab, ['telefone']);
+  var cPar = acharColuna(cab, ['parentesco']);
+  var cAtivo = acharColuna(cab, ['ativo']);
+  var out = [];
+  for (var i = 1; i < d.length; i++) {
+    var nome = String(d[i][cNome] || '').trim();
+    if (!nome) continue;
+    out.push({
+      linha: i + 1,
+      familia: String(d[i][cFam] || '').trim(),
+      crianca: String(d[i][cCri] || '').trim(),
+      nome: nome,
+      telefone: soDigitos(d[i][cTel]),
+      parentesco: String(d[i][cPar] || '').trim(),
+      ativo: cAtivo >= 0 ? ehSim(d[i][cAtivo], true) : true
+    });
+  }
+  return out;
+}
+
+function listarAutorizados(p) {
+  var idCrianca = String(p.crianca || '').trim();
+  var idFamilia = String(p.familia || '').trim();
+  var todos = lerAutorizados().filter(function (a) {
+    if (!a.ativo) return false;
+    if (idCrianca) return a.crianca === idCrianca;
+    return a.familia === idFamilia;
+  });
+  return { autorizados: todos };
+}
+
+function salvarAutorizado(p) {
+  var familia = String(p.familia || '').trim();
+  var crianca = String(p.crianca || '').trim();
+  var nome = String(p.nome || '').trim();
+  if (!familia) throw new Error('Família não identificada.');
+  if (!nome) throw new Error('Informe o nome da pessoa autorizada.');
+
+  // já existe? atualiza em vez de duplicar
+  var existente = lerAutorizados().filter(function (a) {
+    return a.familia === familia && a.crianca === crianca &&
+           normalizar(a.nome) === normalizar(nome);
+  })[0];
+
+  if (existente) {
+    var aba = planilha().getSheetByName(ABA_AUTORIZADOS);
+    var cab = aba.getRange(1, 1, 1, aba.getLastColumn()).getValues()[0];
+    var cT = acharColuna(cab, ['telefone']);
+    var cP = acharColuna(cab, ['parentesco']);
+    if (cT >= 0) aba.getRange(existente.linha, cT + 1).setValue(soDigitos(p.telefone));
+    if (cP >= 0) aba.getRange(existente.linha, cP + 1).setValue(String(p.parentesco || ''));
+    return { ok: true, atualizado: true };
+  }
+
+  gravarAutorizadoLinha({
+    familia: familia, crianca: crianca, nome: nome,
+    telefone: p.telefone, parentesco: p.parentesco
+  });
+  return { ok: true, criado: true };
+}
+
+function excluirAutorizado(p) {
+  var familia = String(p.familia || '').trim();
+  var nome = String(p.nome || '').trim();
+  if (!familia || !nome) throw new Error('Informe quem remover.');
+
+  var alvo = lerAutorizados().filter(function (a) {
+    return a.familia === familia && normalizar(a.nome) === normalizar(nome);
+  })[0];
+  if (!alvo) throw new Error('Não encontrei essa pessoa.');
+
+  var aba = planilha().getSheetByName(ABA_AUTORIZADOS);
+  var cab = aba.getRange(1, 1, 1, aba.getLastColumn()).getValues()[0];
+  var cAtivo = acharColuna(cab, ['ativo']);
+  if (cAtivo >= 0) {
+    aba.getRange(alvo.linha, cAtivo + 1).setValue('Não');   // nunca apaga: histórico
+  } else {
+    aba.deleteRow(alvo.linha);
+  }
+  return { ok: true };
+}
+
+
+/* ==========================================================
+ * ACESSO DA FAMÍLIA
+ * O telefone sozinho não basta: pede o código de uma das
+ * crianças. Assim ninguém abre o cadastro de outra família.
+ * ========================================================== */
+function entrar(p) {
+  var tel = soDigitos(p.telefone);
+  if (tel.length < 10) throw new Error('Informe o WhatsApp com DDD.');
+
+  var familia = acharFamiliaPorTelefone(tel);
+  if (!familia) return { encontrou: false };
+
+  var filhos = porFamilia(familia.id);
+
+  // devolve só os nomes, para o pai reconhecer a família
+  return {
+    encontrou: true,
+    familia: familia.id,
+    responsavel: familia.responsavel,
+    criancas: filhos.map(function (c) {
+      return { id: c.id, nome: c.nome, sala: c.sala, idade: c.idade };
+    })
+  };
+}
+
+function dadosFamilia(p) {
+  var familia = null;
+  if (p.id) {
+    familia = lerFamilias().filter(function (f) { return f.id === String(p.id); })[0];
+  }
+  if (!familia && p.telefone) familia = acharFamiliaPorTelefone(p.telefone);
+  if (!familia) throw new Error('Família não encontrada.');
+
+  // conferência: precisa de um código de 3 caracteres de alguma criança
+  if (p.codigo) {
+    var c = linhaPorCodigo(p.codigo);
+    if (!c || c.familia !== familia.id) {
+      throw new Error('Código não confere com esta família.');
+    }
+  }
+
+  var filhos = porFamilia(familia.id).filter(function (c) { return c.ativo; });
+  var auts = lerAutorizados().filter(function (a) {
+    return a.familia === familia.id && a.ativo;
+  });
+  var fotos = mapaFotos();
+
+  return {
+    ok: true,
+    familia: {
+      id: familia.id,
+      responsavel: familia.responsavel,
+      telefone: familia.telefone,
+      email: familia.email,
+      parentesco: familia.parentesco,
+      ciencia: familia.ciencia,
+      primeiraVisita: familia.primeiraVisita,
+      ultimaVisita: familia.ultimaVisita,
+      visitas: familia.visitas,
+      visitante: familia.visitante
+    },
+    criancas: filhos.map(function (c) {
+      return {
+        id: c.id, nome: c.nome, codigo: c.codigo, sala: c.sala, idade: c.idade,
+        foto: fotos[c.id] || '',
+        nascimento: c.nascimentoTxt, sexo: c.sexo,
+        imagem: c.imagem,
+        alergia: c.alergia, qualAlergia: c.qualAlergia,
+        restricao: c.restricao, qualRestricao: c.qualRestricao,
+        necessidade: c.necessidade, qualNecessidade: c.qualNecessidade,
+        orientacao: c.orientacao,
+        necessidadeTexto: c.necessidadeTexto,
+        autorizados: auts.filter(function (a) { return a.crianca === c.id; })
+          .map(function (a) { return { nome: a.nome, telefone: a.telefone, parentesco: a.parentesco }; })
+      };
+    })
+  };
+}
+
+function atualizarFamilia(p) {
+  var familia = null;
+  if (p.id) {
+    familia = lerFamilias().filter(function (f) { return f.id === String(p.id); })[0];
+  }
+  if (!familia && p.telefone) familia = acharFamiliaPorTelefone(p.telefone);
+  if (!familia) throw new Error('Família não encontrada.');
+
+  var aba = planilha().getSheetByName(ABA_FAMILIAS);
+  var cab = aba.getRange(1, 1, 1, aba.getLastColumn()).getValues()[0];
+
+  function poe(termos, valor) {
+    if (valor === undefined || valor === null || valor === '') return;
+    var col = acharColuna(cab, termos);
+    if (col >= 0) aba.getRange(familia.linha, col + 1).setValue(valor);
+  }
+  poe(['responsavel'], String(p.responsavel || '').trim());
+  poe(['email', 'e mail'], String(p.email || '').trim());
+  poe(['parentesco'], String(p.parentesco || '').trim());
+  poe(['ciencia'], String(p.ciencia || '').trim());
+
+  return { ok: true };
+}
+
+function adicionarCrianca(p) {
+  var familia = lerFamilias().filter(function (f) { return f.id === String(p.familia || ''); })[0];
+  if (!familia) throw new Error('Família não encontrada.');
+
+  var f = {};
+  try { f = JSON.parse(p.crianca || '{}'); } catch (e) { throw new Error('Dados inválidos.'); }
+  var v = validarFilho(f);
+
+  var existentes = porFamilia(familia.id);
+  var jaTem = existentes.filter(function (c) {
+    return normalizar(c.nome) === normalizar(v.nome) &&
+           c.nascimentoTxt === Utilities.formatDate(v.nasc, Session.getScriptTimeZone(), 'dd/MM/yyyy');
+  })[0];
+  if (jaTem) throw new Error('Essa criança já está cadastrada nesta família.');
+
+  var aba = garantirAba(ABA_CRIANCAS, CAB_CRIANCAS);
+  var cab = aba.getRange(1, 1, 1, aba.getLastColumn()).getValues()[0];
+  var codigo = codigoPermanente();
+
+  gravarCrianca(aba, cab, {
+    id: proximoIdCrianca(),
+    codigo: codigo,
+    nome: v.nome,
+    nasc: v.nasc,
+    idade: v.idade,
+    sexo: f.sexo || '',
+    familia: familia.id,
+    responsavel: familia.responsavel,
+    telefone: familia.telefone,
+    alergia: String(f.alergia || '').trim(),
+    qualAlergia: String(f.qualAlergia || '').trim(),
+    restricao: String(f.restricao || '').trim(),
+    qualRestricao: String(f.qualRestricao || '').trim(),
+    necessidade: String(f.necessidade || '').trim(),
+    qualNecessidade: String(f.qualNecessidade || '').trim(),
+    orientacao: String(f.orientacao || '').trim(),
+    imagem: v.imagem
+  });
+
+  var auts = [];
+  try { auts = JSON.parse(f.autorizadosLista || '[]'); } catch (e) { auts = []; }
+  var nova = null;
+  var criadas = lerCriancas().filter(function (c) { return c.codigo === codigo; })[0];
+  if (criadas) nova = criadas;
+
+  auts.forEach(function (a) {
+    if (a && String(a.nome || '').trim()) {
+      gravarAutorizadoLinha({
+        familia: familia.id, crianca: nova ? nova.id : '',
+        nome: a.nome, telefone: a.telefone, parentesco: a.parentesco
+      });
+    }
+  });
+
+  return { ok: true, crianca: nova ? {
+    id: nova.id, nome: nova.nome, codigo: nova.codigo, sala: nova.sala, idade: nova.idade
+  } : null };
+}
+
+function atualizarCrianca(p) {
+  var c = acharCrianca(p.id);
+  if (!c) throw new Error('Criança não encontrada.');
+
+  var aba = planilha().getSheetByName(ABA_CRIANCAS);
+  var cab = aba.getRange(1, 1, 1, aba.getLastColumn()).getValues()[0];
+  function poe(termos, valor) {
+    if (valor === undefined || valor === null) return;
+    var col = acharColuna(cab, termos);
+    if (col >= 0) aba.getRange(c.linha, col + 1).setValue(valor);
+  }
+
+  if (p.imagem !== undefined) poe(['uso de imagem', 'imagem'], String(p.imagem));
+  if (p.alergia !== undefined) poe(['alergia'], String(p.alergia));
+  if (p.qualAlergia !== undefined) poe(['qual alergia'], String(p.qualAlergia));
+  if (p.restricao !== undefined) poe(['restricao alimentar'], String(p.restricao));
+  if (p.qualRestricao !== undefined) poe(['qual restricao'], String(p.qualRestricao));
+  if (p.necessidade !== undefined) poe(['necessidade especifica'], String(p.necessidade));
+  if (p.qualNecessidade !== undefined) poe(['qual necessidade'], String(p.qualNecessidade));
+  if (p.orientacao !== undefined) poe(['orientacao aos professores', 'orientacao'], String(p.orientacao));
+  if (p.sexo !== undefined) poe(['sexo'], String(p.sexo));
+
+  return { ok: true };
+}
+
+function desativarCrianca(p) {
+  var c = acharCrianca(p.id);
+  if (!c) throw new Error('Criança não encontrada.');
+  var aba = planilha().getSheetByName(ABA_CRIANCAS);
+  var cab = aba.getRange(1, 1, 1, aba.getLastColumn()).getValues()[0];
+  var col = acharColuna(cab, ['ativo']);
+  if (col >= 0) aba.getRange(c.linha, col + 1).setValue('Não');
+  return { ok: true };
+}
+
+function salvarImagem(p) {
+  var c = acharCrianca(p.id);
+  if (!c) throw new Error('Criança não encontrada.');
+  var v = String(p.valor || '').trim();
+  if (!v) throw new Error('Escolha Sim ou Não.');
+  var aba = planilha().getSheetByName(ABA_CRIANCAS);
+  var cab = aba.getRange(1, 1, 1, aba.getLastColumn()).getValues()[0];
+  var col = acharColuna(cab, ['uso de imagem', 'imagem']);
+  if (col >= 0) aba.getRange(c.linha, col + 1).setValue(v);
+  return { ok: true };
+}
+
+
+/* ==========================================================
+ * CHECK-IN
+ * ========================================================== */
+function abrirCheckin(params) {
+  var id = String(params.id || '').trim();
+  if (!id) throw new Error('Escolha a criança.');
+
+  var crianca = acharCrianca(id);
+  if (!crianca) throw new Error('Criança não encontrada.');
+
+  var telDia = soDigitos(params.telefone);
+  if (telDia.length < 10) {
+    throw new Error('Informe o seu WhatsApp para fazer o check-in.');
+  }
+
+  var hoje = lerCheckinsDoDia(new Date());
+  for (var j = 0; j < hoje.length; j++) {
+    if (hoje[j].id === id) {
+      return {
+        ok: true, jaEstava: true, id: crianca.id, nome: crianca.nome,
+        codigo: hoje[j].codigoDia || hoje[j].codigo,
+        codigoFixo: crianca.codigo,
+        sala: hoje[j].sala, telefoneDia: hoje[j].telefoneDia || ''
+      };
+    }
+  }
+
+  var codigoDia = codigoDoDia(new Date());
+
+  var idadeCulto = crianca.nascimento ? idadeEm(crianca.nascimento, new Date()) : crianca.idade;
+  var sala = salaDaIdade(idadeCulto);
+  if (!turmaValida(idadeCulto)) {
+    throw new Error('Esta criança está com ' + idadeCulto +
+      ' anos, fora das turmas do Kids. Procure a equipe.');
+  }
+
+  var aba = garantirAba(ABA_CHECKINS, CAB_CHECKINS);
+  var cab = aba.getRange(1, 1, 1, aba.getLastColumn()).getValues()[0];
+  var linha = [];
+  for (var c = 0; c < cab.length; c++) linha.push('');
+  function poe(termos, valor) {
+    var col = acharColuna(cab, termos);
+    if (col >= 0) linha[col] = valor;
+  }
+  var agora = new Date();
+  poe(['carimbo'], agora);
+  poe(['id da crianca', 'id'], crianca.id);
+  poe(['nome'], crianca.nome);
+  poe(['sala'], sala);
+  poe(['codigo'], crianca.codigo);        // identidade permanente
+  poe(['codigo do dia'], codigoDia);      // muda a cada check-in
+  poe(['entrada'], agora);
+  poe(['saida'], '');
+  poe(['culto'], String(params.culto || cultoSugerido()));
+  poe(['observacao'], '');
+  poe(['registrado por'], String(params.quem || ''));
+  poe(['whatsapp do dia'], telDia);
+  poe(['retirado por'], '');
+  poe(['parentesco de quem retirou'], '');
+
+  aba.appendRow(linha);
+
+  // formata a hora nas colunas de horário
+  var linhaNova = aba.getLastRow();
+  var cEnt = acharColuna(cab, ['entrada']);
+  if (cEnt >= 0) aba.getRange(linhaNova, cEnt + 1).setNumberFormat('HH:mm');
+
+  // marca a visita da família
+  var familia = lerFamilias().filter(function (f) { return f.id === crianca.familia; })[0];
+  if (familia) tocarVisita(familia);
+
+  return {
+    ok: true, id: crianca.id, nome: crianca.nome,
+    codigo: codigoDia,            // o pai mostra ESTE
+    codigoFixo: crianca.codigo,   // identidade, se precisar
+    sala: sala, idade: idadeCulto, foto: !!lerFotoRapido(crianca.id)
+  };
+}
+
+function fazerCheckin(p) {
+  var r = abrirCheckin(p);
+  atualizarPresencas();
+  return r;
+}
+
+// Check-in de várias crianças de uma vez (a família seleciona quem vai)
+function checkinVarias(p) {
+  var ids = String(p.ids || '').split(/[,;]/)
+    .map(function (x) { return x.trim(); })
+    .filter(function (x) { return !!x; });
+  if (!ids.length) throw new Error('Escolha pelo menos uma criança.');
+
+  var tel = soDigitos(p.telefone);
+  if (tel.length < 10) throw new Error('Informe o seu WhatsApp para fazer o check-in.');
+
+  var out = [];
+  var erros = [];
+  ids.forEach(function (id) {
+    try {
+      out.push(abrirCheckin({ id: id, telefone: tel, culto: p.culto }));
+    } catch (e) {
+      erros.push(e.message);
+    }
+  });
+
+  atualizarPresencas();
+
+  if (!out.length) throw new Error(erros[0] || 'Não consegui registrar o check-in.');
+  return { ok: true, criancas: out, erros: erros };
+}
+
+
+/* ==========================================================
+ * CHECK-OUT
+ * ========================================================== */
+function fazerCheckout(p) {
+  var id = String(p.id || '').trim();
+  if (!id) throw new Error('Escolha a criança.');
+
+  var aba = planilha().getSheetByName(ABA_CHECKINS);
+  if (!aba || aba.getLastRow() < 2) throw new Error('Nenhum check-in hoje.');
+
+  var dados = aba.getDataRange().getValues();
+  var cab = dados[0];
+  var cId = acharColuna(cab, ['id da crianca', 'id']);
+  var cEnt = acharColuna(cab, ['entrada']);
+  var cSai = acharColuna(cab, ['saida']);
+  var cQuem = acharColuna(cab, ['retirado por']);
+  var cCodDia = acharColuna(cab, ['codigo do dia']);
+  var cPar = acharColuna(cab, ['parentesco de quem retirou']);
+
+  var agora = new Date();
+  var achou = false;
+  for (var i = dados.length - 1; i >= 1; i--) {
+    var ent = dados[i][cEnt];
+    if (!(ent instanceof Date) || !mesmoDia(ent, agora)) continue;
+    if (String(dados[i][cId] || '').trim() !== id) continue;
+    if (dados[i][cSai] instanceof Date) continue;      // já saiu
+
+    var celula = aba.getRange(i + 1, cSai + 1);
+    celula.setValue(agora);
+    celula.setNumberFormat('HH:mm');
+    if (cQuem >= 0) {
+      aba.getRange(i + 1, cQuem + 1).setValue(String(p.quem || 'Responsável'));
+    }
+    if (cPar >= 0) {
+      aba.getRange(i + 1, cPar + 1).setValue(String(p.parentesco || ''));
+    }
+    achou = true;
+    break;
+  }
+
+  if (!achou) throw new Error('Esta criança não está com check-in aberto hoje.');
+
+  atualizarPresencas();
+  return { ok: true, hora: horaTxt(agora) };
+}
+
+function marcarSaida(p) {
+  var r = fazerCheckout({ id: p.id, quem: p.quem || 'Voluntário', parentesco: p.parentesco || '' });
+  return { ok: true, hora: r.hora, porVoluntario: true };
+}
+
+
+
+/* ==========================================================
+ * FOTO DO ROSTO DA CRIANÇA
+ * Guardada como miniatura em base64 na aba Fotos (uma linha
+ * por criança). O voluntário vê a foto no check-in e no
+ * check-out, embaixo dela o nome e o código do dia.
+ * NÃO vai para pasta pública: fica na própria planilha.
+ * ========================================================== */
+function salvarFoto(p) {
+  var id = String(p.id || '').trim();
+  if (!id) throw new Error('Criança não identificada.');
+
+  var c = acharCrianca(id);
+  if (!c) throw new Error('Criança não encontrada.');
+
+  var dados = String(p.foto || '').trim();
+  if (!dados) throw new Error('Nenhuma foto recebida.');
+
+  // aceita "data:image/jpeg;base64,..." ou o base64 puro
+  var base64 = dados.replace(/^data:image\/[a-z]+;base64,/i, '');
+  if (base64.length < 100) throw new Error('A foto chegou vazia.');
+  if (base64.length > 45000) {
+    throw new Error('A foto está grande demais. Tente novamente.');
+  }
+
+  var aba = garantirAba(ABA_FOTOS, CAB_FOTOS);
+  var dadosAba = aba.getDataRange().getValues();
+
+  for (var i = 1; i < dadosAba.length; i++) {
+    if (String(dadosAba[i][0] || '').trim() === id) {
+      aba.getRange(i + 1, 2).setValue(base64);
+      aba.getRange(i + 1, 3).setValue(new Date());
+      return { ok: true, atualizada: true };
+    }
+  }
+
+  aba.appendRow([id, base64, new Date()]);
+  return { ok: true, criada: true };
+}
+
+function lerFoto(p) {
+  var id = String(p.id || '').trim();
+  if (!id) return { foto: '' };
+  var aba = planilha().getSheetByName(ABA_FOTOS);
+  if (!aba || aba.getLastRow() < 2) return { foto: '' };
+  var d = aba.getDataRange().getValues();
+  for (var i = 1; i < d.length; i++) {
+    if (String(d[i][0] || '').trim() === id) {
+      return { foto: String(d[i][1] || '') };
+    }
+  }
+  return { foto: '' };
+}
+
+function lerFotoRapido(id) {
+  var aba = planilha().getSheetByName(ABA_FOTOS);
+  if (!aba || aba.getLastRow() < 2) return '';
+  var d = aba.getDataRange().getValues();
+  var alvo = String(id || '').trim();
+  for (var i = 1; i < d.length; i++) {
+    if (String(d[i][0] || '').trim() === alvo) return String(d[i][1] || '');
+  }
+  return '';
+}
+
+function mapaFotos() {
+  var aba = planilha().getSheetByName(ABA_FOTOS);
+  var out = {};
+  if (!aba || aba.getLastRow() < 2) return out;
+  var d = aba.getDataRange().getValues();
+  for (var i = 1; i < d.length; i++) {
+    var id = String(d[i][0] || '').trim();
+    if (id && d[i][1]) out[id] = String(d[i][1]);
+  }
+  return out;
+}
+
+/* Código do dia: muda a cada check-in, único naquele dia.
+ * É o que o pai mostra na tela e o que o voluntário vê na lista.
+ */
+function codigoDoDia(dia) {
+  var usados = {};
+  var aba = planilha().getSheetByName(ABA_CHECKINS);
+  if (aba && aba.getLastRow() > 1) {
+    var d = aba.getDataRange().getValues();
+    var cab = d[0];
+    var cCod = acharColuna(cab, ['codigo do dia']);
+    var cEnt = acharColuna(cab, ['entrada']);
+    for (var i = 1; i < d.length; i++) {
+      var ent = d[i][cEnt];
+      if (!(ent instanceof Date) || !mesmoDia(ent, dia)) continue;
+      var k = String(d[i][cCod] || '').trim().toUpperCase();
+      if (k) usados[k] = true;
+    }
+  }
+  for (var t = 0; t < 500; t++) {
+    var c = '';
+    for (var j = 0; j < 3; j++) {
+      c += ALFABETO_CODIGO.charAt(Math.floor(Math.random() * ALFABETO_CODIGO.length));
+    }
+    if (!usados[c]) return c;
+  }
+  throw new Error('Não consegui gerar o código do dia.');
+}
+
+/* ==========================================================
+ * LEITURA DO DIA
  * ========================================================== */
 function lerCheckinsDoDia(dia) {
   var aba = planilha().getSheetByName(ABA_CHECKINS);
@@ -722,6 +1456,8 @@ function lerCheckinsDoDia(dia) {
   var cObs = acharColuna(cab, ['observacao']);
   var cTelDia = acharColuna(cab, ['whatsapp do dia', 'telefone do dia']);
   var cCulto = acharColuna(cab, ['culto']);
+  var cQuem = acharColuna(cab, ['retirado por']);
+  var cCodDia = acharColuna(cab, ['codigo do dia']);
 
   var out = [];
   for (var i = 1; i < dados.length; i++) {
@@ -735,17 +1471,17 @@ function lerCheckinsDoDia(dia) {
       nome: String(l[cNome] || '').trim(),
       sala: String(l[cSala] || '').trim(),
       codigo: String(l[cCod] || '').trim(),
-      entrada: Utilities.formatDate(ent, Session.getScriptTimeZone(), 'HH:mm'),
-      saida: sai instanceof Date
-        ? Utilities.formatDate(sai, Session.getScriptTimeZone(), 'HH:mm') : '',
+      codigoDia: cCodDia >= 0 ? String(l[cCodDia] || '').trim() : String(l[cCod] || '').trim(),
+      entrada: horaTxt(ent),
+      saida: sai instanceof Date ? horaTxt(sai) : '',
       observacao: cObs >= 0 ? String(l[cObs] || '') : '',
       telefoneDia: cTelDia >= 0 ? soDigitos(l[cTelDia]) : '',
-      culto: cCulto >= 0 ? String(l[cCulto] || '').trim() : ''
+      culto: cCulto >= 0 ? String(l[cCulto] || '').trim() : '',
+      retiradoPor: cQuem >= 0 ? String(l[cQuem] || '').trim() : ''
     });
   }
   return out;
 }
-
 
 function comStatusDoDia(crianca) {
   var hoje = lerCheckinsDoDia(new Date());
@@ -756,136 +1492,192 @@ function comStatusDoDia(crianca) {
   return {
     id: crianca.id,
     nome: crianca.nome,
+    codigo: crianca.codigo,
     sala: crianca.sala,
     idade: crianca.idade,
-    necessidade: crianca.necessidade,
-    responsavel: crianca.responsavel,
-    telefone: crianca.telefone,               // do cadastro
-    telefoneDia: meu ? (meu.telefoneDia || '') : '',  // o informado no dia
+    necessidade: crianca.necessidadeTexto,
+    imagem: crianca.imagem,
     presente: !!meu,
-    codigo: meu ? meu.codigo : '',
     entrada: meu ? meu.entrada : '',
     saida: meu ? meu.saida : '',
     observacao: meu ? meu.observacao : ''
   };
 }
 
-
-function fazerCheckin(p) {
-  var id = String(p.id || '').trim();
-  if (!id) throw new Error('Escolha a criança.');
-
-  // O WhatsApp é OBRIGATÓRIO no check-in: se acontecer algo com a criança
-  // naquele culto, é este numero que tem de funcionar -- nao o do cadastro,
-  // que pode estar velho ou ser de outra pessoa.
-  var telDia = soDigitos(p.telefone);
-  if (telDia.length < 10) {
-    throw new Error('Informe o seu WhatsApp para fazer o check-in.');
-  }
-
-  var crianca = null;
-  var todas = lerCriancas();
-  for (var i = 0; i < todas.length; i++) {
-    if (todas[i].id === id) crianca = todas[i];
-  }
-  if (!crianca) throw new Error('Criança não encontrada.');
-
+function resumoDoDia() {
   var hoje = lerCheckinsDoDia(new Date());
-  for (var j = 0; j < hoje.length; j++) {
-    if (hoje[j].id === id) {
-      return {
-        ok: true, jaEstava: true, id: crianca.id, codigo: hoje[j].codigo,
-        sala: hoje[j].sala, nome: crianca.nome,
-        telefoneDia: hoje[j].telefoneDia || ''
-      };
-    }
-  }
-
-  var codigo = codigoUnico(new Date());
-  var aba = garantirAba(ABA_CHECKINS, CAB_CHECKINS);
-  var agora = new Date();
-  var linhaNova = [];
-  var cabNova = aba.getRange(1, 1, 1, aba.getLastColumn()).getValues()[0];
-  for (var c0 = 0; c0 < cabNova.length; c0++) linhaNova.push('');
-
-  function poeCk(termos, valor) {
-    var col = acharColuna(cabNova, termos);
-    if (col >= 0) linhaNova[col] = valor;
-  }
-  poeCk(['carimbo'], agora);
-  poeCk(['id da crianca', 'id'], crianca.id);
-  poeCk(['nome'], crianca.nome);
-  poeCk(['sala'], crianca.sala);
-  poeCk(['codigo'], codigo);
-  poeCk(['entrada'], agora);
-  poeCk(['saida'], '');
-  poeCk(['culto'], String(p.culto || ''));
-  poeCk(['observacao'], '');
-  poeCk(['registrado por'], String(p.quem || ''));
-  poeCk(['whatsapp do dia', 'telefone do dia'], telDia);
-
-  aba.appendRow(linhaNova);
-
-  // formata as colunas de horario na linha recem-criada
-  var linha = aba.getLastRow();
-  var cab = aba.getRange(1, 1, 1, aba.getLastColumn()).getValues()[0];
-  var cEnt = acharColuna(cab, ['entrada']);
-  if (cEnt >= 0) aba.getRange(linha, cEnt + 1).setNumberFormat('HH:mm');
-
-  atualizarPresencas();
-
-  return { ok: true, id: crianca.id, codigo: codigo, sala: crianca.sala, nome: crianca.nome };
-}
-
-
-function fazerCheckout(p) {
-  var id = String(p.id || '').trim();
-  if (!id) throw new Error('Escolha a criança.');
-
-  var aba = planilha().getSheetByName(ABA_CHECKINS);
-  if (!aba || aba.getLastRow() < 2) throw new Error('Nenhum check-in hoje.');
-
-  var dados = aba.getDataRange().getValues();
-  var cab = dados[0];
-  var cId = acharColuna(cab, ['id da crianca', 'id']);
-  var cEnt = acharColuna(cab, ['entrada']);
-  var cSai = acharColuna(cab, ['saida']);
-
-  var achou = false;
-  var agora = new Date();
-  for (var i = dados.length - 1; i >= 1; i--) {
-    var ent = dados[i][cEnt];
-    if (!(ent instanceof Date) || !mesmoDia(ent, agora)) continue;
-    if (String(dados[i][cId] || '').trim() !== id) continue;
-    if (dados[i][cSai] instanceof Date) continue;
-    var celula = aba.getRange(i + 1, cSai + 1);
-    celula.setValue(agora);
-    celula.setNumberFormat('HH:mm');
-    achou = true;
-    break;
-  }
-
-  if (!achou) throw new Error('Esta criança não está com check-in aberto hoje.');
-
-  atualizarPresencas();
-
+  var porSala = {};
+  SALAS.forEach(function (s) { porSala[s.nome] = 0; });
+  var presentes = 0;
+  hoje.forEach(function (c) {
+    porSala[c.sala] = (porSala[c.sala] || 0) + 1;
+    if (!c.saida) presentes++;
+  });
   return {
-    ok: true,
-    hora: Utilities.formatDate(agora, Session.getScriptTimeZone(), 'HH:mm')
+    data: hojeTxt(), total: hoje.length, presentes: presentes,
+    sairam: hoje.length - presentes, porSala: porSala
   };
 }
 
 
-/** Saída marcada pelo voluntário, para quem não tem o celular na mão. */
-function marcarSaida(p) {
-  var r = fazerCheckout(p);
-  return { ok: true, hora: r.hora, porVoluntario: true };
+/* ==========================================================
+ * BUSCAS
+ * ========================================================== */
+function buscarPorTelefone(telefone) {
+  var familia = acharFamiliaPorTelefone(telefone);
+  if (!familia) return { encontrou: false, criancas: [] };
+  var filhos = porFamilia(familia.id).filter(function (c) { return c.ativo; });
+  if (!filhos.length) return { encontrou: false, criancas: [] };
+  return {
+    encontrou: true,
+    responsavel: familia.responsavel,
+    familia: familia.id,
+    criancas: filhos.map(function (c) { return comStatusDoDia(c); })
+  };
+}
+
+function buscarPorNome(p) {
+  var q = normalizar(p.q || '');
+  if (q.length < 2) return { pessoas: [] };
+
+  var todas = lerCriancas().filter(function (c) { return c.ativo; });
+  var achadas = todas.filter(function (c) {
+    return normalizar(c.nome).indexOf(q) !== -1;
+  });
+
+  if (!achadas.length && q.indexOf(' ') !== -1) {
+    var partes = q.split(' ').filter(function (x) { return x.length > 1; });
+    achadas = todas.filter(function (c) {
+      var n = normalizar(c.nome);
+      return partes.every(function (t) { return n.indexOf(t) !== -1; });
+    });
+  }
+
+  achadas.sort(function (a, b) { return a.nome < b.nome ? -1 : 1; });
+
+  return {
+    pessoas: achadas.slice(0, 15).map(function (c) {
+      return { id: c.id, nome: c.nome, sala: c.sala, idade: c.idade };
+    })
+  };
 }
 
 
 /* ==========================================================
- * VOLUNTÁRIO
+ * PRESENÇAS (relatório por dia / culto / sala)
  * ========================================================== */
+function atualizarPresencas() {
+  var aba = garantirAba(ABA_PRESENCAS, CAB_PRESENCAS);
+
+  var cks = planilha().getSheetByName(ABA_CHECKINS);
+  if (!cks || cks.getLastRow() < 2) {
+    aba.getRange(2, 1, Math.max(aba.getLastRow(), 2), CAB_PRESENCAS.length).clearContent();
+    return { ok: true, linhas: 0 };
+  }
+
+  var cadastro = {};
+  lerCriancas().forEach(function (c) { cadastro[c.id] = c; });
+
+  var aulas = {};
+  lerAulas().forEach(function (a) {
+    var k = a.data + '|' + a.culto + '|' + a.sala;
+    if (!aulas[k]) aulas[k] = [];
+    aulas[k].push(a.voluntario);
+  });
+
+  var dados = cks.getDataRange().getValues();
+  var cab = dados[0];
+  var cId = acharColuna(cab, ['id da crianca', 'id']);
+  var cNome = acharColuna(cab, ['nome']);
+  var cSala = acharColuna(cab, ['sala']);
+  var cEnt = acharColuna(cab, ['entrada']);
+  var cSai = acharColuna(cab, ['saida']);
+  var cCulto = acharColuna(cab, ['culto']);
+  var cObs = acharColuna(cab, ['observacao']);
+  var cTelDia = acharColuna(cab, ['whatsapp do dia', 'telefone do dia']);
+
+  var linhas = [];
+  for (var i = 1; i < dados.length; i++) {
+    var l = dados[i];
+    var ent = l[cEnt];
+    if (!(ent instanceof Date)) continue;
+    var nome = String(l[cNome] || '').trim();
+    if (!nome) continue;
+
+    var id = String(l[cId] || '').trim();
+    var k = cadastro[id] || {};
+    var sai = l[cSai];
+    var obs = cObs >= 0 ? String(l[cObs] || '').trim() : '';
+    var doDia = cTelDia >= 0 ? soDigitos(l[cTelDia]) : '';
+    var dia = Utilities.formatDate(ent, Session.getScriptTimeZone(), 'dd/MM/yyyy');
+    var culto = String(l[cCulto] || 'Outro').trim() || 'Outro';
+    var sala = String(l[cSala] || '').trim();
+
+    linhas.push([
+      dia,
+      DIAS_SEMANA[new Date(ent).getDay()],
+      culto, sala, nome,
+      horaTxt(ent),
+      sai instanceof Date ? horaTxt(sai) : '',
+      obs ? 'Sim' : 'Não',
+      obs,
+      k.responsavel || '',
+      doDia || soDigitos(k.telefone),
+      (aulas[dia + '|' + culto + '|' + sala] || []).join(', ')
+    ]);
+  }
+
+  linhas.sort(function (a, b) {
+    var da = a[0].split('/').reverse().join('') + a[5];
+    var db = b[0].split('/').reverse().join('') + b[5];
+    return db < da ? -1 : db > da ? 1 : 0;
+  });
+
+  aba.getRange(2, 1, Math.max(aba.getLastRow(), 2), CAB_PRESENCAS.length).clearContent();
+  if (linhas.length) {
+    aba.getRange(2, 1, linhas.length, CAB_PRESENCAS.length).setValues(linhas);
+  }
+  return { ok: true, linhas: linhas.length };
+}
+
+
+/* ==========================================================
+ * VOLUNTÁRIOS
+ * ========================================================== */
+function lerEquipe() {
+  var aba = planilha().getSheetByName(ABA_EQUIPE);
+  if (!aba || aba.getLastRow() < 2) return { pessoas: [], salas: listaDeSalas() };
+
+  var dados = aba.getDataRange().getValues();
+  var cab = dados[0];
+  var cNome = acharColuna(cab, ['nome']);
+  var cSala = acharColuna(cab, ['sala']);
+  var cFunc = acharColuna(cab, ['funcao']);
+  var out = [];
+  var vistos = {};
+
+  for (var i = 1; i < dados.length; i++) {
+    var nome = String(dados[i][cNome] || '').trim();
+    if (!nome) continue;
+    var k = normalizar(nome);
+    if (vistos[k]) continue;          // nunca duplica pessoa
+    vistos[k] = true;
+
+    var salasTxt = cSala >= 0 ? String(dados[i][cSala] || '').trim() : '';
+    var salas = [];
+    SALAS.forEach(function (s) {
+      if (salasTxt.indexOf(s.nome) !== -1) salas.push(s.nome);
+    });
+
+    out.push({
+      nome: nome,
+      salas: salasAtivas(salas),
+      funcao: cFunc >= 0 ? String(dados[i][cFunc] || '').trim() : ''
+    });
+  }
+  return { pessoas: out, salas: listaDeSalas() };
+}
+
 function listaDaSala(p) {
   var sala = String(p.sala || '').trim();
   if (!sala) throw new Error('Escolha a sala.');
@@ -898,32 +1690,28 @@ function listaDaSala(p) {
     return true;
   });
 
-  // traz o WhatsApp do pai para o voluntario poder acionar na hora.
-  // Preferencia: o numero informado NO DIA do check-in.
-  // Se nao houver (ficha antiga), cai no numero do cadastro.
   var cadastro = {};
   lerCriancas().forEach(function (c) { cadastro[c.id] = c; });
+  var fotos = mapaFotos();     // uma leitura só para a sala toda
 
   daSala = daSala.map(function (c) {
     var k = cadastro[c.id] || {};
     var doDia = soDigitos(c.telefoneDia);
     var doCad = soDigitos(k.telefone);
     return {
-      linha: c.linha,
-      id: c.id,
-      nome: c.nome,
-      sala: c.sala,
-      codigo: c.codigo,
-      entrada: c.entrada,
-      saida: c.saida,
-      observacao: c.observacao,
+      linha: c.linha, id: c.id, nome: c.nome, sala: c.sala,
+      codigo: c.codigoDia || c.codigo,      // o do dia, é o que o pai mostra
+      codigoFixo: k.codigo || '',
+      foto: fotos[c.id] || '',
+      entrada: c.entrada, saida: c.saida, observacao: c.observacao,
       responsavel: k.responsavel || '',
       idade: k.idade,
-      necessidade: k.necessidade || '',
+      necessidade: k.necessidadeTexto || '',
       telefone: doDia || doCad,
       telefoneDoCadastro: doCad,
       telefoneDoDia: doDia,
-      telefoneAtualizado: !!(doDia && doDia !== doCad)
+      telefoneAtualizado: !!(doDia && doDia !== doCad),
+      retiradoPor: c.retiradoPor || ''
     };
   });
 
@@ -931,20 +1719,14 @@ function listaDaSala(p) {
   daSala.forEach(function (c) { if (!c.saida) presentes++; });
 
   return {
-    sala: sala,
-    culto: culto,
-    data: Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd/MM/yyyy'),
-    total: daSala.length,
-    presentes: presentes,
-    criancas: daSala
+    sala: sala, culto: culto, data: hojeTxt(),
+    total: daSala.length, presentes: presentes, criancas: daSala
   };
 }
 
-
 function gravarObservacao(p) {
   var id = String(p.id || '').trim();
-  var texto = String(p.observacao || '').trim();
-  if (!id) throw new Error('Escolha a criança.');
+  if (!id) throw new Error('Criança não identificada.');
 
   var aba = planilha().getSheetByName(ABA_CHECKINS);
   if (!aba || aba.getLastRow() < 2) throw new Error('Nenhum check-in hoje.');
@@ -954,64 +1736,85 @@ function gravarObservacao(p) {
   var cId = acharColuna(cab, ['id da crianca', 'id']);
   var cEnt = acharColuna(cab, ['entrada']);
   var cObs = acharColuna(cab, ['observacao']);
-  var cTelDia = acharColuna(cab, ['whatsapp do dia', 'telefone do dia']);
-  var cCulto = acharColuna(cab, ['culto']);
-  var agora = new Date();
 
+  var agora = new Date();
   for (var i = dados.length - 1; i >= 1; i--) {
     var ent = dados[i][cEnt];
     if (!(ent instanceof Date) || !mesmoDia(ent, agora)) continue;
     if (String(dados[i][cId] || '').trim() !== id) continue;
-    aba.getRange(i + 1, cObs + 1).setValue(texto);
+    aba.getRange(i + 1, cObs + 1).setValue(String(p.observacao || ''));
+    atualizarPresencas();
     return { ok: true };
   }
-  throw new Error('Esta criança não tem check-in hoje.');
+  throw new Error('Check-in não encontrado para hoje.');
 }
 
 
-function resumoDoDia() {
-  var hoje = lerCheckinsDoDia(new Date());
-  var porSala = {};
-  SALAS.forEach(function (s) { porSala[s.nome] = 0; });
-  var presentes = 0;
-
-  hoje.forEach(function (c) {
-    porSala[c.sala] = (porSala[c.sala] || 0) + 1;
-    if (!c.saida) presentes++;
-  });
-
-  return {
-    data: Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd/MM/yyyy'),
-    total: hoje.length,
-    presentes: presentes,
-    sairam: hoje.length - presentes,
-    porSala: porSala
-  };
-}
-
-
-function lerEquipe() {
-  var aba = planilha().getSheetByName(ABA_EQUIPE);
+/* ==========================================================
+ * QUEM ESTÁ NA AULA
+ * ========================================================== */
+function lerAulas() {
+  var aba = planilha().getSheetByName(ABA_AULAS);
   if (!aba || aba.getLastRow() < 2) return [];
   var dados = aba.getDataRange().getValues();
   var cab = dados[0];
-  var cNome = acharColuna(cab, ['nome']);
+  var cData = acharColuna(cab, ['data']);
+  var cCulto = acharColuna(cab, ['culto']);
   var cSala = acharColuna(cab, ['sala']);
-  var cFunc = acharColuna(cab, ['funcao']);
+  var cVol = acharColuna(cab, ['voluntario']);
   var out = [];
   for (var i = 1; i < dados.length; i++) {
-    var nome = String(dados[i][cNome] || '').trim();
-    if (!nome) continue;
-    var salasTxt = cSala >= 0 ? String(dados[i][cSala] || '').trim() : '';
-    var salas = [];
-    SALAS.forEach(function (s) {
-      if (salasTxt.indexOf(s.nome) !== -1) salas.push(s.nome);
-    });
+    var vol = String(dados[i][cVol] || '').trim();
+    if (!vol) continue;
     out.push({
-      nome: nome,
-      salas: salasAtivas(salas),
-      funcao: cFunc >= 0 ? String(dados[i][cFunc] || '').trim() : ''
+      linha: i + 1,
+      data: String(dados[i][cData] || '').trim(),
+      culto: String(dados[i][cCulto] || '').trim(),
+      sala: String(dados[i][cSala] || '').trim(),
+      voluntario: vol
     });
   }
-  return { pessoas: out, salas: listaDeSalas() };
+  return out;
+}
+
+function gravarAula(p) {
+  var sala = String(p.sala || '').trim();
+  if (!sala) throw new Error('Escolha a sala.');
+
+  var culto = String(p.culto || cultoSugerido()).trim() || 'Outro';
+  var dia = hojeTxt();
+
+  var nomes = String(p.voluntarios || '')
+    .split(/[;,]/)
+    .map(function (n) { return n.trim(); })
+    .filter(function (n) { return !!n; });
+
+  var aba = garantirAba(ABA_AULAS, CAB_AULAS);
+  var dados = aba.getDataRange().getValues();
+
+  for (var i = dados.length - 1; i >= 1; i--) {
+    if (String(dados[i][0] || '').trim() !== dia) continue;
+    if (String(dados[i][2] || '').trim() !== culto) continue;
+    if (String(dados[i][3] || '').trim() !== sala) continue;
+    aba.deleteRow(i + 1);
+  }
+
+  nomes.forEach(function (n) {
+    aba.appendRow([dia, DIAS_SEMANA[new Date().getDay()], culto, sala, n, new Date()]);
+  });
+
+  atualizarPresencas();
+  return { ok: true, sala: sala, culto: culto, voluntarios: nomes };
+}
+
+function lerAulaDeHoje(p) {
+  var sala = String(p.sala || '').trim();
+  var culto = String(p.culto || cultoSugerido()).trim() || 'Outro';
+  var dia = hojeTxt();
+  return {
+    sala: sala, culto: culto, data: dia,
+    voluntarios: lerAulas().filter(function (a) {
+      return a.data === dia && a.sala === sala && a.culto === culto;
+    }).map(function (a) { return a.voluntario; })
+  };
 }

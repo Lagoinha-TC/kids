@@ -533,6 +533,163 @@ textarea{min-height:70px;resize:vertical;line-height:1.4}
   .caminho-tit{font-size:14.5px}
 }
 
+
+/* ==========================================================
+   FICHA DA CRIANÇA COM FOTO (tela do voluntário)
+   rosto -> nome -> sala -> código do dia
+   ========================================================== */
+.ficha{text-align:center;margin-bottom:14px}
+.ficha-foto{
+  width:96px;height:96px;border-radius:50%;object-fit:cover;
+  display:block;margin:0 auto 10px;background:#EFEDE9;
+  border:3px solid #fff;box-shadow:0 2px 10px rgba(0,0,0,.12);
+}
+.ficha-sem{
+  display:flex;align-items:center;justify-content:center;
+  font-size:10px;font-weight:700;letter-spacing:.04em;
+  text-transform:uppercase;color:var(--cinza-claro);
+  border:2px dashed var(--linha);box-shadow:none;background:#FBFAF9;
+}
+.ficha-nome{
+  font-size:16px;font-weight:800;line-height:1.25;margin-bottom:2px;
+}
+.ficha-sala{font-size:12px;color:var(--cinza);font-weight:600;margin-bottom:10px}
+.ficha-cod{
+  font-size:30px;font-weight:800;letter-spacing:.16em;
+  color:var(--azul);background:#EEF1FC;border-radius:11px;
+  padding:9px 0;line-height:1;font-variant-numeric:tabular-nums;
+}
+.ficha-leg{
+  font-size:9.5px;font-weight:700;letter-spacing:.08em;
+  text-transform:uppercase;color:var(--cinza);margin-top:5px;
+}
+
+/* ==========================================================
+   FOTO NA TELA DO PAI
+   ========================================================== */
+.rosto-box{flex-shrink:0}
+.rosto{
+  width:62px;height:62px;border-radius:50%;object-fit:cover;
+  display:block;background:#EFEDE9;border:2px solid var(--linha);
+}
+.vazio-rosto{
+  display:flex;align-items:center;justify-content:center;
+  font-size:20px;font-weight:800;color:var(--cinza-claro);
+  border:2px dashed var(--linha);background:#FBFAF9;
+}
+.cartao-dados{flex:1;min-width:0}
+.cartao-topo{gap:12px}
+
+/* ==========================================================
+   CADASTRO EM ETAPAS
+   ========================================================== */
+.progresso{
+  display:flex;gap:7px;justify-content:center;margin:0 0 20px;
+}
+.ponto{
+  width:34px;height:4px;border-radius:99px;background:var(--linha);
+  transition:background .2s;
+}
+.ponto.on{background:var(--azul)}
+
+.etapa-tit{font-size:20px;font-weight:800;line-height:1.2;margin-bottom:5px}
+.etapa-sub{font-size:13px;color:var(--cinza);line-height:1.5;margin-bottom:16px}
+
+.bloco-filho{margin-bottom:12px}
+.filho-titulo{
+  font-size:11px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;
+  color:var(--azul);margin-bottom:10px;
+}
+.btn-largo{width:100%;margin-bottom:12px}
+.link-mini{
+  display:inline-block;background:none;border:0;font-family:inherit;
+  font-size:12px;font-weight:700;color:var(--azul);
+  text-decoration:underline;cursor:pointer;padding:0;margin-top:10px;
+}
+.link-mini.perigo{color:var(--vermelho-escuro)}
+
+/* Sim / Não com detalhe condicional */
+.sn{margin:16px 0}
+.sn-pergunta{font-size:13px;font-weight:700;line-height:1.4;margin-bottom:9px}
+.sn-opcoes{display:flex;gap:8px}
+.sn-opcoes .opt{flex:1;justify-content:center;padding:11px 8px}
+.sn-detalhe{margin-top:9px}
+.sn-input{font-size:14px;padding:11px 12px}
+
+.aviso-neutro{
+  background:#EEF1FC;border:1px solid #C9D3F5;color:#2A3F9E;
+  border-radius:11px;padding:12px 14px;font-size:13px;line-height:1.45;
+  margin-bottom:14px;font-weight:600;
+}
+
+/* pessoas autorizadas */
+.auts{display:flex;flex-direction:column;gap:7px;margin-bottom:10px}
+.aut-linha{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  background:#FBFAF9;border:1px solid var(--linha);border-radius:10px;
+  padding:10px 12px;
+}
+.aut-info{min-width:0}
+.aut-nome-txt{font-size:13.5px;font-weight:700;line-height:1.3}
+.aut-sub{font-size:11.5px;color:var(--cinza);margin-top:2px}
+.aut-x{
+  background:#F4F3F0;border:0;color:var(--cinza);
+  width:26px;height:26px;border-radius:50%;cursor:pointer;
+  font-size:15px;line-height:1;font-family:inherit;flex-shrink:0;
+  display:flex;align-items:center;justify-content:center;
+}
+.aut-x:hover{background:#FBE0D4;color:#A03F13}
+.novo-aut{display:flex;flex-direction:column;gap:7px}
+.btn-mini-aut{
+  background:var(--azul);color:#fff;border:0;border-radius:9px;
+  padding:11px;font-family:inherit;font-size:13px;font-weight:800;
+  cursor:pointer;
+}
+.bloco-tit{font-size:13px;font-weight:800;margin-bottom:10px}
+
+/* check-line (vai ao culto hoje) */
+.check-linha{
+  display:flex;align-items:center;gap:10px;
+  font-size:13.5px;font-weight:700;color:var(--texto);
+  text-transform:none;letter-spacing:0;margin:12px 0 0;
+  background:#FBFAF9;border:1px solid var(--linha);border-radius:10px;
+  padding:12px 13px;cursor:pointer;
+}
+.check-linha input[type=checkbox]{
+  width:auto;padding:0;margin:0;accent-color:var(--azul);
+  transform:scale(1.25);flex-shrink:0;
+}
+
+/* código permanente em destaque na edição */
+.cod-bloco{
+  font-size:12.5px;color:var(--cinza);margin-bottom:10px;
+  background:#EEF1FC;border-radius:9px;padding:9px 12px;
+}
+.cod-bloco b{color:var(--azul);letter-spacing:.1em;font-size:14px}
+.crianca-nome-edit{font-size:17px;font-weight:800;line-height:1.25;margin-bottom:3px}
+.cod-mini{
+  font-size:14px;font-weight:800;letter-spacing:.1em;color:var(--azul);
+  background:#EEF1FC;border-radius:9px;padding:6px 10px;flex-shrink:0;
+}
+
+/* sucesso do check-in */
+.sucesso-topo{text-align:center;margin:10px 0 22px}
+.sucesso-ico{
+  width:54px;height:54px;border-radius:50%;margin:0 auto 14px;
+  background:#E3F1DF;color:#2A5C1E;
+  display:flex;align-items:center;justify-content:center;
+  font-size:26px;font-weight:800;
+}
+.sucesso-tit{font-size:22px;font-weight:800;margin-bottom:5px}
+.sucesso-sub{font-size:13px;color:var(--cinza);line-height:1.5;max-width:320px;margin:0 auto}
+.ola-sub{font-size:12.5px;color:var(--cinza);margin-top:3px}
+.hero-tit{font-size:23px;font-weight:800;line-height:1.2;margin-bottom:6px}
+
+@media(max-width:520px){
+  .ficha-foto{width:84px;height:84px}
+  .ficha-cod{font-size:26px}
+  .cod-grande{font-size:50px}
+}
 /* ---------- celular ---------- */
 @media(max-width:640px){
   .topo{padding:9px 0}
