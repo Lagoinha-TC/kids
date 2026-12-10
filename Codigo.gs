@@ -1539,16 +1539,20 @@ function abrirCheckin(params) {
     throw new Error('Informe o seu WhatsApp para fazer o check-in.');
   }
 
+  // O código é ÚNICO POR CRIANÇA E POR CULTO: se ela já fez check-in
+  // neste mesmo culto hoje, devolve o mesmo código. Em outro culto do
+  // mesmo dia, gera um código novo.
+  var cultoAgora = String(params.culto || cultoDaFicha(new Date())).trim() || 'Outro';
   var hoje = lerCheckinsDoDia(new Date());
   for (var j = 0; j < hoje.length; j++) {
-    if (hoje[j].id === id) {
-      return {
-        ok: true, jaEstava: true, id: crianca.id, nome: crianca.nome,
-        codigo: hoje[j].codigoDia || hoje[j].codigo,
-        codigoFixo: crianca.codigo,
-        sala: hoje[j].sala, telefoneDia: hoje[j].telefoneDia || ''
-      };
-    }
+    if (hoje[j].id !== id) continue;
+    if (String(hoje[j].culto || '').trim() !== cultoAgora) continue;
+    return {
+      ok: true, jaEstava: true, id: crianca.id, nome: crianca.nome,
+      codigo: hoje[j].codigoDia || hoje[j].codigo,
+      codigoFixo: crianca.codigo,
+      sala: hoje[j].sala, telefoneDia: hoje[j].telefoneDia || ''
+    };
   }
 
   var falta = pendenciasDoCadastro(crianca, params._fotos);
@@ -1562,7 +1566,7 @@ function abrirCheckin(params) {
   var codigoDia = codigoDoDia(new Date());
 
   var idadeCulto = crianca.nascimento ? idadeEm(crianca.nascimento, new Date()) : crianca.idade;
-  var cultoFicha = String(params.culto || cultoDaFicha(new Date()));
+  var cultoFicha = cultoAgora;
   var sala = salaDoCulto(idadeCulto, cultoFicha);
   if (!turmaValida(idadeCulto)) {
     throw new Error('Esta criança está com ' + idadeCulto +
