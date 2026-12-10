@@ -12,6 +12,9 @@ var app = document.getElementById('app');
 var eu = null;
 var salaAtual = '';
 var dadosSalas = [];
+var cultos = ['Culto Fé', 'Família Manhã', 'Família Noite', 'Outro'];
+var cultoSugerido = '';
+var cultoEscolhido = '';
 
 function esc(s) {
   return String(s == null ? '' : s)
@@ -49,6 +52,10 @@ function chamar(acao, dados) {
 function guardar(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
 function ler(k, p) {
   try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : p; } catch (e) { return p; }
+}
+
+function nomeDia(d) {
+  return ['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'][d.getDay()];
 }
 
 function aviso(msg, erro) {
@@ -103,7 +110,18 @@ function telaSalas() {
   h += '<button class="btn btn-claro btn-trocar" id="trocarEu">Trocar</button>';
   h += '</div>';
 
-  h += '<div class="sub">Qual sala você está atendendo hoje?</div>';
+  h += '<div class="painel-form bloco-culto">';
+  h += '<div class="dia-hoje">' + esc(nomeDia(new Date())) + '</div>';
+  h += '<label for="selCulto">Culto de hoje</label>';
+  h += '<select id="selCulto">';
+  cultos.forEach(function (c) {
+    var sel = (c === cultoEscolhido || (!cultoEscolhido && c === cultoSugerido)) ? ' selected' : '';
+    h += '<option value="' + esc(c) + '"' + sel + '>' + esc(c) + '</option>';
+  });
+  h += '</select>';
+  h += '</div>';
+
+  h += '<div class="sub">Qual classe você está atendendo?</div>';
 
   h += '<div class="salas">';
   dadosSalas.forEach(function (s) {
@@ -122,6 +140,12 @@ function telaSalas() {
     telaQuem();
   };
 
+  var sel = document.getElementById('selCulto');
+  if (sel) {
+    cultoEscolhido = sel.value;
+    sel.onchange = function () { cultoEscolhido = sel.value; };
+  }
+
   document.querySelectorAll('[data-sala]').forEach(function (b) {
     b.onclick = function () {
       salaAtual = b.getAttribute('data-sala');
@@ -135,13 +159,13 @@ function telaSalas() {
 function telaSala() {
   app.innerHTML = '<div class="carregando">Carregando…</div>';
 
-  chamar('sala', { sala: salaAtual }).then(function (r) {
+  chamar('sala', { sala: salaAtual, culto: cultoEscolhido || cultoSugerido || '' }).then(function (r) {
     var cor = (dadosSalas.filter(function (s) { return s.nome === salaAtual; })[0] || {}).cor || '#3753D2';
     var h = '';
 
     h += '<div class="sala-topo" style="background:' + cor + '">';
     h += '<div class="sala-nome-grande">' + esc(salaAtual) + '</div>';
-    h += '<div class="sala-sub">' + esc(r.data) + '</div>';
+    h += '<div class="sala-sub">' + esc(r.data) + (r.culto ? ' · ' + esc(r.culto) : '') + '</div>';
     h += '</div>';
 
     h += '<div class="cards">';
@@ -283,11 +307,17 @@ function mensagemPai(c) {
 eu = ler(CHAVE_EU, null);
 salaAtual = ler(CHAVE_SALA, '');
 
-if (eu) {
-  chamar('equipe').then(function (r) {
-    dadosSalas = r.salas || [];
-    if (salaAtual) telaSala(); else telaSalas();
-  }).catch(function () { telaQuem(); });
-} else {
-  telaQuem();
+function abrir() {
+  chamar('cultos').then(function (c) {
+    if (c.cultos && c.cultos.length) cultos = c.cultos;
+    cultoSugerido = c.sugerido || '';
+  }).catch(function () {}).then(function () {
+    if (!eu) { telaQuem(); return; }
+    chamar('equipe').then(function (r) {
+      dadosSalas = r.salas || [];
+      if (salaAtual) telaSala(); else telaSalas();
+    }).catch(function () { telaQuem(); });
+  });
 }
+
+abrir();

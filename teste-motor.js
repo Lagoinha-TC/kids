@@ -8,10 +8,14 @@ const CAB_CK = ['Carimbo de data/hora','ID da criança','Nome','Sala','Código',
                 'Saída','Culto','Observação do voluntário','Registrado por','WhatsApp do dia'];
 const CAB_EQ = ['Nome','Sala(s)','Função'];
 
+const CAB_PR = ['Data','Dia da semana','Culto','Sala','Criança','Entrada','Saída',
+                'Observação?','Observação','Responsável','WhatsApp do dia'];
+
 const store = {
   Criancas: [CAB_CR.slice()],
   Checkins: [CAB_CK.slice()],
   Equipe: [CAB_EQ.slice()],
+  Presencas: [CAB_PR.slice()],
 };
 
 function abaFalsa(nome) {
@@ -48,6 +52,14 @@ function abaFalsa(nome) {
       setValue: (v) => { linhas[r - 1][c - 1] = v; },
       setFontWeight: () => {},
       setNumberFormat: () => {},
+      clearContent: () => {
+        for (let i = 0; i < nr; i++) {
+          const idx = r - 1 + i;
+          if (idx < 1) continue;          // nunca limpa o cabecalho
+          if (!linhas[idx]) continue;
+          for (let j = 0; j < nc; j++) linhas[idx][c - 1 + j] = '';
+        }
+      },
       setValue: (v) => { linhas[r - 1][c - 1] = v; },
     }),
     getDataRange: () => ({

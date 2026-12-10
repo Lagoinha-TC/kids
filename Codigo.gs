@@ -46,6 +46,17 @@ var OPCOES_SEXO = ['Feminino', 'Masculino'];
 
 var ALFABETO_CODIGO = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // sem I, O, 0, 1
 
+/* Cultos que TEM Kids. O Legacy (sabado) nao tem, por isso nao entra --
+   um culto de sabado cai em "Outro". */
+var CULTOS = ['Culto Fé', 'Família Manhã', 'Família Noite', 'Outro'];
+
+var ABA_PRESENCAS = 'Presencas';
+
+var CAB_PRESENCAS = [
+  'Data', 'Dia da semana', 'Culto', 'Sala', 'Criança',
+  'Entrada', 'Saída', 'Observação?', 'Observação', 'Responsável', 'WhatsApp do dia'
+];
+
 
 /* ==========================================================
  * PREPARAR — rodar uma vez
@@ -55,6 +66,7 @@ function preparar() {
   garantirAba(ABA_CRIANCAS, CAB_CRIANCAS);
   garantirAba(ABA_CHECKINS, CAB_CHECKINS);
   garantirColuna(ABA_CHECKINS, 'WhatsApp do dia');
+  garantirAba(ABA_PRESENCAS, CAB_PRESENCAS);
   garantirAba(ABA_EQUIPE, CAB_EQUIPE);
 
   return 'Planilha pronta.\n\nAbas: ' +
@@ -86,6 +98,8 @@ function doGet(e) {
 function rotear(acao, p) {
   switch (acao) {
     case 'salas':    return { salas: SALAS, sexos: OPCOES_SEXO };
+    case 'cultos':   return { cultos: CULTOS, sugerido: cultoSugerido() };
+    case 'presencas': return atualizarPresencas();
     case 'equipe':   return lerEquipe();
     case 'buscar':   return buscarPorTelefone(p.telefone);
     case 'cadastrar': return cadastrar(p);
@@ -131,6 +145,164 @@ function garantirColuna(nomeAba, titulo) {
   var cab = aba.getRange(1, 1, 1, aba.getLastColumn()).getValues()[0];
   if (acharColuna(cab, [titulo]) >= 0) return;
   aba.getRange(1, cab.length + 1).setValue(titulo).setFontWeight('bold');
+}
+
+
+/* ==========================================================
+ * CULTOS E PRESENÇAS
+ * ========================================================== */
+
+// Culto que a data/hora de agora sugere. O pai confirma ou troca na tela.
+function cultoSugerido() {
+  var d = new Date();
+  var dia = d.getDay();
+  var h = d.getHours();
+  if (dia === 0) return h < 13 ? 'Família Manhã' : 'Família Noite';
+  if (dia === 3) return 'Culto Fé';
+  return 'Outro';
+}
+
+var DIAS_SEMANA = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+
+/* Regrava a aba Presencas a partir dos Checkins.
+ * Uma linha por criança em cada culto: data, dia, culto, sala,
+ * entrada, saída, se teve observação e qual, responsável e WhatsApp do dia.
+ * Roda sozinha a cada check-in; também pode ser chamada por ?api=presencas.
+ */
+function atualizarPresencas() {
+  var aba = garantirAba(ABA_PRESENCAS, CAB_PRESENCAS);
+
+  var cks = planilha().getSheetByName(ABA_CHECKINS);
+  if (!cks || cks.getLastRow() < 2) {
+    aba.getRange(2, 1, Math.max(aba.getLastRow(), 2), CAB_PRESENCAS.length).clearContent();
+    return { ok: true, linhas: 0 };
+  }
+
+  var cadastro = {};
+  lerCriancas().forEach(function (c) { cadastro[c.id] = c; });
+
+  var dados = cks.getDataRange().getValues();
+  var cab = dados[0];
+  var cId = acharColuna(cab, ['id da crianca', 'id']);
+  var cNome = acharColuna(cab, ['nome']);
+  var cSala = acharColuna(cab, ['sala']);
+  var cEnt = acharColuna(cab, ['entrada']);
+  var cSai = acharColuna(cab, ['saida']);
+  var cCulto = acharColuna(cab, ['culto']);
+  var cObs = acharColuna(cab, ['observacao']);
+  var cTelDia = acharColuna(cab, ['whatsapp do dia', 'telefone do dia']);
+  var cCulto = acharColuna(cab, ['culto']);
+
+  var linhas = [];
+  for (var i = 1; i < dados.length; i++) {
+    var l = dados[i];
+    var ent = l[cEnt];
+    if (!(ent instanceof Date)) continue;
+    var nome = String(l[cNome] || '').trim();
+    if (!nome) continue;
+
+    var id = String(l[cId] || '').trim();
+    var k = cadastro[id] || {};
+    var sai = l[cSai];
+    var obs = cObs >= 0 ? String(l[cObs] || '').trim() : '';
+    var doDia = cTelDia >= 0 ? soDigitos(l[cTelDia]) : '';
+
+    linhas.push([
+      Utilities.formatDate(ent, Session.getScriptTimeZone(), 'dd/MM/yyyy'),
+      DIAS_SEMANA[new Date(ent).getDay()],
+      String(l[cCulto] || 'Outro').trim() || 'Outro',
+      String(l[cSala] || '').trim(),
+      nome,
+      Utilities.formatDate(ent, Session.getScriptTimeZone(), 'HH:mm'),
+      sai instanceof Date ? Utilities.formatDate(sai, Session.getScriptTimeZone(), 'HH:mm') : '',
+      obs ? 'Sim' : 'Não',
+      obs,
+      k.responsavel || '',
+      doDia || soDigitos(k.telefone)
+    ]);
+  }
+
+  // mais recente primeiro
+  linhas.sort(function (a, b) {
+    var da = a[0].split('/').reverse().join('') + a[5];
+    var db = b[0].split('/').reverse().join('') + b[5];
+    return db < da ? -1 : db > da ? 1 : 0;
+  });
+
+  aba.getRange(2, 1, Math.max(aba.getLastRow(), 2), CAB_PRESENCAS.length).clearContent();
+  if (linhas.length) {
+    aba.getRange(2, 1, linhas.length, CAB_PRESENCAS.length).setValues(linhas);
+  }
+  return { ok: true, linhas: linhas.length };
+}
+
+/* Resumo para o site: por culto + data, quais salas e quantas crianças. */
+function resumoPorCulto(p) {
+  var dias = parseInt(p.dias, 10);
+  if (isNaN(dias) || dias <= 0) dias = 30;
+
+  var limite = new Date();
+  limite.setDate(limite.getDate() - dias);
+  limite.setHours(0, 0, 0, 0);
+
+  var cks = planilha().getSheetByName(ABA_CHECKINS);
+  if (!cks || cks.getLastRow() < 2) return { grupos: [] };
+
+  var dados = cks.getDataRange().getValues();
+  var cab = dados[0];
+  var cId = acharColuna(cab, ['id da crianca', 'id']);
+  var cNome = acharColuna(cab, ['nome']);
+  var cSala = acharColuna(cab, ['sala']);
+  var cEnt = acharColuna(cab, ['entrada']);
+  var cSai = acharColuna(cab, ['saida']);
+  var cCulto = acharColuna(cab, ['culto']);
+  var cObs = acharColuna(cab, ['observacao']);
+
+  var mapa = {};
+  for (var i = 1; i < dados.length; i++) {
+    var l = dados[i];
+    var ent = l[cEnt];
+    if (!(ent instanceof Date)) continue;
+    if (ent < limite) continue;
+
+    var diaTxt = Utilities.formatDate(ent, Session.getScriptTimeZone(), 'dd/MM/yyyy');
+    var culto = String(l[cCulto] || 'Outro').trim() || 'Outro';
+    var sala = String(l[cSala] || '').trim();
+    var chave = diaTxt + '|' + culto;
+
+    if (!mapa[chave]) {
+      mapa[chave] = {
+        data: diaTxt,
+        diaSemana: DIAS_SEMANA[new Date(ent).getDay()],
+        culto: culto,
+        total: 0,
+        porSala: {},
+        criancas: []
+      };
+    }
+    var g = mapa[chave];
+    var obs = cObs >= 0 ? String(l[cObs] || '').trim() : '';
+    g.total++;
+    g.porSala[sala] = (g.porSala[sala] || 0) + 1;
+    g.criancas.push({
+      nome: String(l[cNome] || '').trim(),
+      sala: sala,
+      entrada: Utilities.formatDate(ent, Session.getScriptTimeZone(), 'HH:mm'),
+      saida: l[cSai] instanceof Date
+        ? Utilities.formatDate(l[cSai], Session.getScriptTimeZone(), 'HH:mm') : '',
+      observacao: obs
+    });
+  }
+
+  var grupos = [];
+  Object.keys(mapa).forEach(function (k) { grupos.push(mapa[k]); });
+  grupos.sort(function (a, b) {
+    var da = a.data.split('/').reverse().join('') + a.culto;
+    var db = b.data.split('/').reverse().join('') + b.culto;
+    return db < da ? -1 : db > da ? 1 : 0;
+  });
+
+  return { grupos: grupos };
 }
 
 function normalizar(t) {
@@ -393,6 +565,7 @@ function lerCheckinsDoDia(dia) {
   var cSai = acharColuna(cab, ['saida']);
   var cObs = acharColuna(cab, ['observacao']);
   var cTelDia = acharColuna(cab, ['whatsapp do dia', 'telefone do dia']);
+  var cCulto = acharColuna(cab, ['culto']);
 
   var out = [];
   for (var i = 1; i < dados.length; i++) {
@@ -410,7 +583,8 @@ function lerCheckinsDoDia(dia) {
       saida: sai instanceof Date
         ? Utilities.formatDate(sai, Session.getScriptTimeZone(), 'HH:mm') : '',
       observacao: cObs >= 0 ? String(l[cObs] || '') : '',
-      telefoneDia: cTelDia >= 0 ? soDigitos(l[cTelDia]) : ''
+      telefoneDia: cTelDia >= 0 ? soDigitos(l[cTelDia]) : '',
+      culto: cCulto >= 0 ? String(l[cCulto] || '').trim() : ''
     });
   }
   return out;
@@ -501,6 +675,8 @@ function fazerCheckin(p) {
   var cEnt = acharColuna(cab, ['entrada']);
   if (cEnt >= 0) aba.getRange(linha, cEnt + 1).setNumberFormat('HH:mm');
 
+  atualizarPresencas();
+
   return { ok: true, codigo: codigo, sala: crianca.sala, nome: crianca.nome };
 }
 
@@ -534,6 +710,8 @@ function fazerCheckout(p) {
 
   if (!achou) throw new Error('Esta criança não está com check-in aberto hoje.');
 
+  atualizarPresencas();
+
   return {
     ok: true,
     hora: Utilities.formatDate(agora, Session.getScriptTimeZone(), 'HH:mm')
@@ -555,8 +733,13 @@ function listaDaSala(p) {
   var sala = String(p.sala || '').trim();
   if (!sala) throw new Error('Escolha a sala.');
 
+  var culto = String(p.culto || '').trim();
   var hoje = lerCheckinsDoDia(new Date());
-  var daSala = hoje.filter(function (c) { return c.sala === sala; });
+  var daSala = hoje.filter(function (c) {
+    if (c.sala !== sala) return false;
+    if (culto && c.culto && c.culto !== culto) return false;
+    return true;
+  });
 
   // traz o WhatsApp do pai para o voluntario poder acionar na hora.
   // Preferencia: o numero informado NO DIA do check-in.
@@ -592,6 +775,7 @@ function listaDaSala(p) {
 
   return {
     sala: sala,
+    culto: culto,
     data: Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd/MM/yyyy'),
     total: daSala.length,
     presentes: presentes,
@@ -614,6 +798,7 @@ function gravarObservacao(p) {
   var cEnt = acharColuna(cab, ['entrada']);
   var cObs = acharColuna(cab, ['observacao']);
   var cTelDia = acharColuna(cab, ['whatsapp do dia', 'telefone do dia']);
+  var cCulto = acharColuna(cab, ['culto']);
   var agora = new Date();
 
   for (var i = dados.length - 1; i >= 1; i--) {

@@ -12,6 +12,9 @@ var app = document.getElementById('app');
 var telaAtual = '';
 var contadorFilho = 0;
 var telDoCadastro = '';
+var cultos = ['Culto Fé', 'Família Manhã', 'Família Noite', 'Outro'];
+var cultoSugerido = '';
+var cultoEscolhido = '';
 
 /* ---------- auxiliares ---------- */
 function esc(s) {
@@ -73,6 +76,18 @@ function irPara(tela) {
 }
 
 /* ---------- início ---------- */
+function carregarCultos() {
+  return chamar('cultos').then(function (r) {
+    if (r.cultos && r.cultos.length) cultos = r.cultos;
+    cultoSugerido = r.sugerido || '';
+    return r;
+  }).catch(function () { return null; });
+}
+
+function nomeDia(d) {
+  return ['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'][d.getDay()];
+}
+
 function telaInicio() {
   var tel = ler(CHAVE_TEL, '');
   var h = '';
@@ -143,6 +158,19 @@ function pintarFilhos(r) {
 
   var temNovo = r.criancas.some(function (c) { return !c.presente && !c.saida; });
 
+  // ---- dia e culto, no topo ----
+  h += '<div class="painel-form bloco-culto">';
+  h += '<div class="dia-hoje">' + esc(nomeDia(new Date())) + '</div>';
+  h += '<label for="selCulto">Culto de hoje</label>';
+  h += '<select id="selCulto">';
+  cultos.forEach(function (c) {
+    var sel = (c === cultoEscolhido || (!cultoEscolhido && c === cultoSugerido)) ? ' selected' : '';
+    h += '<option value="' + esc(c) + '"' + sel + '>' + esc(c) + '</option>';
+  });
+  h += '</select>';
+  h += '<p class="dica">Se não for o culto certo, troque aqui.</p>';
+  h += '</div>';
+
   if (temNovo) {
     h += '<div class="painel-form" id="blocoTel">';
     h += '<label for="telDia">Seu WhatsApp de hoje <span class="obrig">obrigatório</span></label>';
@@ -186,6 +214,12 @@ function pintarFilhos(r) {
 
   app.innerHTML = h;
 
+  var selCulto = document.getElementById('selCulto');
+  if (selCulto) {
+    cultoEscolhido = selCulto.value;
+    selCulto.onchange = function () { cultoEscolhido = selCulto.value; };
+  }
+
   var usar = document.getElementById('usarCad');
   if (usar) usar.onclick = function () {
     document.getElementById('telDia').value = bonito(telDoCadastro);
@@ -216,7 +250,8 @@ function fazerCheckin(id, botao) {
   botao.disabled = true;
   botao.textContent = 'Registrando…';
 
-  chamar('checkin', { id: id, telefone: tel, culto: cultoDoMomento() }).then(function (r) {
+  var culto = cultoEscolhido || cultoSugerido || 'Outro';
+  chamar('checkin', { id: id, telefone: tel, culto: culto }).then(function (r) {
     aviso(r.nome + ' entrou. Código ' + r.codigo, false);
     telaFilhos();
   }).catch(function (e) {
@@ -239,14 +274,6 @@ function fazerCheckout(id, botao) {
     botao.disabled = false;
     botao.textContent = 'Retirar agora';
   });
-}
-
-function cultoDoMomento() {
-  var d = new Date(), dia = d.getDay(), h = d.getHours();
-  if (dia === 0) return h < 13 ? 'Família Manhã' : 'Família Noite';
-  if (dia === 3) return 'Culto Fé';
-  if (dia === 6) return 'Legacy';
-  return 'Outro';
 }
 
 /* ---------- cadastro ---------- */
@@ -390,4 +417,6 @@ window.addEventListener('hashchange', function () {
   if (t && t !== telaAtual) irPara(t);
 });
 
-irPara((location.hash || '#inicio').replace('#', '') || 'inicio');
+carregarCultos().then(function () {
+  irPara((location.hash || '#inicio').replace('#', '') || 'inicio');
+});
