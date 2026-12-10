@@ -28,7 +28,7 @@ pelo endereço que você copiou. É o único lugar — vale para as duas telas.
 
 ## 3. Ligar o site (GitHub Pages)
 
-No repositório `ConsolidacaoTC/kids`:
+No repositório `Lagoinha-TC/kids`:
 
 1. **Settings** → **Pages**
 2. Source: **Deploy from a branch**
@@ -37,8 +37,8 @@ No repositório `ConsolidacaoTC/kids`:
 
 Em ~1 minuto o site abre em:
 
-- **Responsável:** `https://consolidacaotc.github.io/kids/`
-- **Voluntário:** `https://consolidacaotc.github.io/kids/sala.html`
+- **Responsável:** `https://lagoinha-tc.github.io/kids/`
+- **Voluntário:** `https://lagoinha-tc.github.io/kids/sala.html`
 
 ## Teste rápido
 

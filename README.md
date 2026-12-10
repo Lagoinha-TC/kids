@@ -2,8 +2,8 @@
 
 Sistema de check-in e check-out de crianças do Ministério Kids.
 
-- **Responsável:** `https://consolidacaotc.github.io/kids/`
-- **Voluntário:** `https://consolidacaotc.github.io/kids/sala.html`
+- **Responsável:** `https://lagoinha-tc.github.io/kids/`
+- **Voluntário:** `https://lagoinha-tc.github.io/kids/sala.html`
 
 ## Como funciona
 
