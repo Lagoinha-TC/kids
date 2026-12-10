@@ -801,3 +801,69 @@ textarea{min-height:70px;resize:vertical;line-height:1.4}
 .hist-quem{
   font-size:11px;color:var(--cinza);margin-top:5px;font-weight:600;
 }
+
+/* ==========================================================
+   BLOCO DE RETIRADA — TELA DO PAI
+   Rosto grande, nome da criança, responsável e o código.
+   O botão de check-out é o maior elemento da tela.
+   ========================================================== */
+.bloco-saida{
+  margin-top:16px;padding:20px 16px 16px;text-align:center;
+  background:#FBFAF9;border:1px solid var(--linha);border-radius:14px;
+}
+.rosto-grande{
+  width:112px;height:112px;border-radius:50%;margin:0 auto 14px;
+  background:#EFEDE9;overflow:hidden;display:flex;align-items:center;
+  justify-content:center;border:3px solid #fff;
+  box-shadow:0 3px 14px rgba(0,0,0,.14);
+}
+.rosto-grande img{width:100%;height:100%;object-fit:cover;display:block}
+.rosto-grande-vazio{
+  font-size:10.5px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;
+  color:var(--cinza-claro);
+}
+.saida-nome{
+  font-size:20px;font-weight:800;line-height:1.2;margin-bottom:3px;
+  word-break:break-word;
+}
+.saida-sala{font-size:12.5px;color:var(--cinza);font-weight:600;margin-bottom:12px}
+.saida-resp{
+  font-size:13px;color:var(--cinza);margin-bottom:16px;line-height:1.4;
+}
+.saida-resp b{color:var(--texto);font-weight:800}
+.saida-cod-rot{
+  font-size:9.5px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;
+  color:var(--cinza);margin-bottom:6px;
+}
+.saida-cod{
+  font-size:44px;font-weight:800;letter-spacing:.16em;line-height:1;
+  color:var(--azul);background:#EEF1FC;border-radius:12px;
+  padding:14px 0;margin-bottom:6px;font-variant-numeric:tabular-nums;
+}
+.btn-saida-pai{
+  width:100%;margin-top:14px;padding:17px;border:0;border-radius:12px;
+  background:var(--azul);color:#fff;font-family:inherit;
+  font-size:15.5px;font-weight:800;cursor:pointer;letter-spacing:.01em;
+  -webkit-tap-highlight-color:transparent;
+}
+.btn-saida-pai:active{background:#28409E}
+.btn-saida-pai:disabled{background:#A9B4DC;cursor:default}
+.saida-leg{
+  font-size:11px;color:var(--cinza);margin-top:9px;line-height:1.4;
+}
+
+/* ficha do voluntário: responsável abaixo do código */
+.ficha-resp{
+  font-size:11.5px;color:var(--cinza);margin-top:8px;font-weight:600;
+  line-height:1.35;word-break:break-word;
+}
+.contato-rot{
+  font-size:9px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;
+  color:var(--cinza);margin-bottom:2px;
+}
+
+@media(max-width:520px){
+  .rosto-grande{width:100px;height:100px}
+  .saida-cod{font-size:38px;padding:12px 0}
+  .saida-nome{font-size:19px}
+}

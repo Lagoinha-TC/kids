@@ -234,6 +234,8 @@ function pintarSala(r) {
              '</div>';
         h += '<div class="ficha-cod">' + esc(c.codigo) + '</div>';
         h += '<div class="ficha-leg">código de hoje</div>';
+        h += '<div class="ficha-resp">' +
+             esc(c.responsavel || 'Responsável não informado') + '</div>';
         h += '</div>';
 
         if (c.necessidade) h += '<div class="alerta-saude">⚠ ' + esc(c.necessidade) + '</div>';
@@ -247,7 +249,8 @@ function pintarSala(r) {
         if (c.telefone) {
           h += '<div class="contato-pai">';
           h += '<div class="contato-info">';
-          h += '<div class="contato-nome">' + esc(c.responsavel || 'Responsável') + '</div>';
+          h += '<div class="contato-rot">Responsável</div>';
+          h += '<div class="contato-nome">' + esc(c.responsavel || 'não informado') + '</div>';
           h += '<div class="contato-tel">' + esc(bonito(c.telefone)) + '</div>';
           h += '</div>';
           h += '<a class="btn-zap" target="_blank" rel="noopener" ' +

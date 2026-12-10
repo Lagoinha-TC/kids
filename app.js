@@ -184,6 +184,18 @@ function telaFamilia(idFamilia, codigo, primeiraVez) {
   });
 }
 
+/* O rosto é o centro do bloco de retirada. */
+function cartaoRosto(c) {
+  var h = '<div class="rosto-grande">';
+  if (c.foto) {
+    h += '<img src="data:image/jpeg;base64,' + esc(c.foto) + '" alt="">';
+  } else {
+    h += '<div class="rosto-grande-vazio">sem foto</div>';
+  }
+  h += '</div>';
+  return h;
+}
+
 function pintarFamilia(r, primeiraVez) {
   var f = r.familia;
   var sel = {};
@@ -230,12 +242,33 @@ function pintarFamilia(r, primeiraVez) {
       }
 
       if (c.saida) {
+        h += '<div class="bloco-saida">';
+        h += cartaoRosto(c);
+        h += '<div class="saida-nome">' + esc(c.nome) + '</div>';
+        h += '<div class="saida-resp">Responsável: <b>' + esc(f.responsavel || '') + '</b></div>';
+        h += '<div class="saida-cod">' + esc(c.codigo) + '</div>';
         h += '<div class="estado">Retirado às <b>' + esc(c.saida) + '</b></div>';
+        h += '</div>';
       } else if (c.presente) {
+        // ---- bloco de retirada: foto, criança, responsável e código ----
+        h += '<div class="bloco-saida">';
+        h += cartaoRosto(c);
+
+        h += '<div class="saida-nome">' + esc(c.nome) + '</div>';
+        h += '<div class="saida-sala">' + esc(c.sala) +
+             (c.idade !== null && c.idade !== undefined ? ' · ' + c.idade + ' anos' : '') + '</div>';
+
+        h += '<div class="saida-resp">Responsável: <b>' + esc(f.responsavel || '') + '</b></div>';
+
+        h += '<div class="saida-cod-rot">Código da criança</div>';
+        h += '<div class="saida-cod">' + esc(c.codigo) + '</div>';
+
         h += '<div class="estado">Na sala desde <b>' + esc(c.entrada) + '</b></div>';
-        h += '<div class="codigo">' + esc(c.codigo) + '</div>';
-        h += '<div class="codigo-legenda">Mostre este código ao voluntário na retirada</div>';
-        h += '<button class="btn btn-amarelo" data-sair="' + esc(c.id) + '">Retirar agora</button>';
+
+        h += '<button class="btn-saida-pai" data-sair="' + esc(c.id) + '">' +
+             'Fazer check-out</button>';
+        h += '<div class="saida-leg">Mostre o código ao voluntário na saída</div>';
+        h += '</div>';
       } else {
         h += '<label class="check-linha">' +
              '<input type="checkbox" data-sel="' + esc(c.id) + '"' +
