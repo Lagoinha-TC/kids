@@ -5,8 +5,8 @@ const CAB_CR = ['ID','Nome completo da criança','Nascimento','Idade','Sexo','Sa
                 'Responsável','Telefone / WhatsApp','Necessidade / alergia',
                 'Autorizados a buscar','Mãe','Pai','Apelido','Bairro','Cadastrado em','Ativo'];
 const CAB_CK = ['Carimbo de data/hora','ID da criança','Nome','Sala','Código','Entrada',
-                'Saída','Culto','Observação do voluntário','Registrado por'];
-const CAB_EQ = ['Nome','Sala','Função'];
+                'Saída','Culto','Observação do voluntário','Registrado por','WhatsApp do dia'];
+const CAB_EQ = ['Nome','Sala(s)','Função'];
 
 const store = {
   Criancas: [CAB_CR.slice()],
@@ -48,6 +48,7 @@ function abaFalsa(nome) {
       setValue: (v) => { linhas[r - 1][c - 1] = v; },
       setFontWeight: () => {},
       setNumberFormat: () => {},
+      setValue: (v) => { linhas[r - 1][c - 1] = v; },
     }),
     getDataRange: () => ({
       getValues: () => linhas.map(r => {
@@ -90,11 +91,18 @@ function checa(nome, ok, detalhe) {
 }
 
 console.log('\n1. Salas pela data de nascimento');
-checa('1 ano -> Berçário', salaDaIdade(1) === 'Berçário', salaDaIdade(1));
+checa('2 anos -> Abaixo de 3 anos', salaDaIdade(2) === 'Abaixo de 3 anos', salaDaIdade(2));
+checa('3 anos -> Kids', salaDaIdade(3) === 'Kids', salaDaIdade(3));
 checa('5 anos -> Kids', salaDaIdade(5) === 'Kids', salaDaIdade(5));
 checa('8 anos -> Juniores', salaDaIdade(8) === 'Juniores', salaDaIdade(8));
 checa('12 anos -> Link', salaDaIdade(12) === 'Link', salaDaIdade(12));
-checa('15 anos -> fora', salaDaIdade(15) === 'Fora do Kids', salaDaIdade(15));
+checa('13 anos -> Link (limite superior)', salaDaIdade(13) === 'Link', salaDaIdade(13));
+checa('14 anos -> Acima de 13 anos', salaDaIdade(14) === 'Acima de 13 anos', salaDaIdade(14));
+
+checa('so 3 salas na lista', SALAS.length === 3, String(SALAS.length));
+checa('cada sala traz a faixa de idade',
+      SALAS.every(function (x) { return !!x.idade; }),
+      SALAS.map(function (x) { return x.nome + ' ' + x.idade; }).join(' | '));
 
 console.log('\n2. Idade pela data (não pela idade digitada)');
 const hoje = new Date();
@@ -108,7 +116,7 @@ const cad = cadastrar({
   filhos: JSON.stringify([
     { nome: 'Júlia Ramalho de Souza', nascimento: '2019-09-08', sexo: 'Feminino',
       necessidade: '' },
-    { nome: 'Maria Ramalho de Souza', nascimento: '2025-01-09', sexo: 'Feminino',
+    { nome: 'Maria Ramalho de Souza', nascimento: '2022-01-09', sexo: 'Feminino',
       necessidade: 'Alergia a leite' },
   ]),
 });
@@ -116,7 +124,7 @@ checa('criou 2 crianças', cad.criados.length === 2);
 checa('IDs sequenciais', cad.criados[0].id === 'K0001' && cad.criados[1].id === 'K0002',
       cad.criados.map(c => c.id).join(','));
 checa('Júlia em Juniores', cad.criados[0].sala === 'Juniores', cad.criados[0].sala);
-checa('Maria em Berçário', cad.criados[1].sala === 'Berçário', cad.criados[1].sala);
+checa('Maria em Kids', cad.criados[1].sala === 'Kids', cad.criados[1].sala);
 
 console.log('\n4. Busca pelo telefone do responsável');
 const busca = buscarPorTelefone('35999990000');
@@ -125,13 +133,13 @@ checa('devolveu as 2 crianças', busca.criancas.length === 2);
 checa('nenhuma presente ainda', busca.criancas.every(c => !c.presente));
 
 console.log('\n5. Check-in');
-const ck = fazerCheckin({ id: 'K0001', culto: 'Família Noite' });
+const ck = fazerCheckin({ id: 'K0001', culto: 'Família Noite', telefone: '(35) 99123-4567' });
 checa('gerou código', !!ck.codigo, ck.codigo);
 checa('código com 3 caracteres', String(ck.codigo).length === 3, ck.codigo);
 checa('sala correta', ck.sala === 'Juniores');
 
 console.log('\n6. Check-in repetido não duplica');
-const ck2 = fazerCheckin({ id: 'K0001' });
+const ck2 = fazerCheckin({ id: 'K0001', telefone: '35991234567' });
 checa('avisou que já estava', ck2.jaEstava === true);
 checa('mesmo código', ck2.codigo === ck.codigo);
 checa('uma linha só em Checkins', store.Checkins.length === 2, String(store.Checkins.length - 1));
@@ -171,6 +179,54 @@ try {
     filhos: JSON.stringify([{ nome: 'Sem data' }]) });
 } catch (e) { barrou = /nascimento/i.test(e.message); }
 checa('exige data de nascimento', barrou);
+
+
+store.Equipe.push(['Evelyn Ramalho', 'Kids Juniores', 'Discipulador']);
+store.Equipe.push(['Elias Fernandes', 'Kids Link', 'Apoio']);
+
+console.log('\n13. WhatsApp OBRIGATORIO no check-in');
+let semTel = false;
+try { fazerCheckin({ id: 'K0002' }); }
+catch (e) { semTel = /WhatsApp/i.test(e.message); }
+checa('recusa check-in sem WhatsApp', semTel);
+
+let telCurto = false;
+try { fazerCheckin({ id: 'K0002', telefone: '1234' }); }
+catch (e) { telCurto = /WhatsApp/i.test(e.message); }
+checa('recusa telefone incompleto', telCurto);
+
+const ckOk = fazerCheckin({ id: 'K0002', telefone: '(35) 98888-7777' });
+checa('aceita com WhatsApp valido', ckOk.ok === true && !!ckOk.codigo, ckOk.codigo);
+
+console.log('\n14. Voluntario ve o WhatsApp do pai');
+const salaKids = listaDaSala({ sala: 'Kids' });
+const cri = salaKids.criancas[0];
+checa('lista traz telefone', !!cri.telefone, cri.telefone);
+checa('telefone e o do DIA, nao o do cadastro',
+      cri.telefone === '35988887777', cri.telefone);
+checa('marca que o numero foi atualizado', cri.telefoneAtualizado === true);
+checa('guarda tambem o do cadastro', cri.telefoneDoCadastro === '35999990000',
+      cri.telefoneDoCadastro);
+checa('traz o nome do responsavel', cri.responsavel === 'Evelyn Ramalho',
+      cri.responsavel);
+
+console.log('\n15. Ficha antiga sem WhatsApp do dia cai no do cadastro');
+for (var z = 1; z < store.Checkins.length; z++) {
+  if (store.Checkins[z][1] === 'K0002') store.Checkins[z][10] = '';
+}
+const salaKids2 = listaDaSala({ sala: 'Kids' });
+checa('usa o telefone do cadastro como reserva',
+      salaKids2.criancas[0].telefone === '35999990000',
+      salaKids2.criancas[0].telefone);
+checa('nao marca como atualizado', salaKids2.criancas[0].telefoneAtualizado === false);
+
+console.log('\n16. Equipe com salas e funcao');
+const eq = lerEquipe();
+checa('devolve pessoas', eq.pessoas.length === 2, String(eq.pessoas.length));
+checa('devolve as salas ativas', Array.isArray(eq.salas) && eq.salas.length === 3,
+      JSON.stringify((eq.salas || []).map(s => s.nome)));
+checa('quem tem 2 salas aparece com 2',
+      eq.pessoas[1].salas.length === 2, JSON.stringify(eq.pessoas[1].salas));
 
 console.log('\n' + (falhas === 0 ? 'TODOS OS TESTES PASSARAM' : falhas + ' TESTE(S) FALHARAM'));
 process.exit(falhas === 0 ? 0 : 1);

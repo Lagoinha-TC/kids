@@ -1,21 +1,32 @@
 /* ==========================================================
-   Kids — Lagoinha Três Corações
-   Site do responsável: cadastro, check-in e check-out
+   Kids — LAGOINHA TRÊS CORAÇÕES
+   TELA DO RESPONSÁVEL (o pai)
+   Cadastro · check-in · código · check-out
    ========================================================== */
 
 var API = (typeof KIDS_API !== 'undefined') ? KIDS_API : '';
-var CHAVE_FILHOS = 'kids.filhos';
-var CHAVE_NOME = 'kids.responsavel';
+var CHAVE_TEL = 'kids.pai.telefone';
+var CHAVE_NOME = 'kids.pai.nome';
 
 var app = document.getElementById('app');
-var filhosSalvos = [];
 var telaAtual = '';
+var contadorFilho = 0;
+var telDoCadastro = '';
 
 /* ---------- auxiliares ---------- */
 function esc(s) {
   return String(s == null ? '' : s)
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+function soDigitos(t) { return String(t || '').replace(/\D/g, ''); }
+
+function bonito(t) {
+  var d = soDigitos(t);
+  if (d.length === 11) return '(' + d.slice(0, 2) + ') ' + d.slice(2, 7) + '-' + d.slice(7);
+  if (d.length === 10) return '(' + d.slice(0, 2) + ') ' + d.slice(2, 6) + '-' + d.slice(6);
+  return d;
 }
 
 function chamar(acao, dados) {
@@ -36,15 +47,9 @@ function chamar(acao, dados) {
     });
 }
 
-function guardar(chave, valor) {
-  try { localStorage.setItem(chave, JSON.stringify(valor)); } catch (e) {}
-}
-
+function guardar(chave, valor) { try { localStorage.setItem(chave, JSON.stringify(valor)); } catch (e) {} }
 function ler(chave, padrao) {
-  try {
-    var v = localStorage.getItem(chave);
-    return v ? JSON.parse(v) : padrao;
-  } catch (e) { return padrao; }
+  try { var v = localStorage.getItem(chave); return v ? JSON.parse(v) : padrao; } catch (e) { return padrao; }
 }
 
 function aviso(msg, erro) {
@@ -56,122 +61,113 @@ function aviso(msg, erro) {
 
 function hojeISO() {
   var d = new Date();
-  return d.getFullYear() + '-' +
-    String(d.getMonth() + 1).padStart(2, '0') + '-' +
-    String(d.getDate()).padStart(2, '0');
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 }
 
-/* ---------- roteamento ---------- */
 function irPara(tela) {
   telaAtual = tela;
   location.hash = tela;
   if (tela === 'inicio') telaInicio();
   else if (tela === 'cadastro') telaCadastro();
-  else if (tela === 'meus') telaMeus();
+  else if (tela === 'filhos') telaFilhos();
 }
 
-/* ---------- tela: início ---------- */
+/* ---------- início ---------- */
 function telaInicio() {
-  var tel = ler(CHAVE_FILHOS, '');
+  var tel = ler(CHAVE_TEL, '');
   var h = '';
 
   h += '<div class="hero">';
-  h += '<p class="hero-sub">Bem-vindo! Aqui você faz o check-in do seu filho antes do culto.</p>';
+  h += '<p class="hero-sub">Bem-vindo! Aqui você cadastra seu filho, faz o check-in e o retira no fim do culto.</p>';
   h += '</div>';
-
   h += '<div id="msg"></div>';
 
-  if (tel) {
-    h += '<div class="painel-form">';
-    h += '<label for="tel">Seu WhatsApp</label>';
-    h += '<input id="tel" type="tel" inputmode="tel" placeholder="(35) 99999-0000" value="' + esc(tel) + '">';
-    h += '<div class="acoes-form">';
-    h += '<button class="btn btn-azul" id="entrar">Ver meus filhos</button>';
-    h += '</div>';
-    h += '<button class="link-cad" data-ir="cadastro">Cadastrar outra criança</button>';
-    h += '</div>';
-  } else {
-    h += '<div class="painel-form">';
-    h += '<label for="tel">Seu WhatsApp</label>';
-    h += '<input id="tel" type="tel" inputmode="tel" placeholder="(35) 99999-0000">';
-    h += '<div class="acoes-form">';
-    h += '<button class="btn btn-azul" id="entrar">Continuar</button>';
-    h += '</div>';
-    h += '<p class="dica">Se for a primeira vez, o próximo passo é o cadastro da criança.</p>';
-    h += '</div>';
-  }
+  h += '<div class="painel-form">';
+  h += '<label for="tel">Seu WhatsApp</label>';
+  h += '<input id="tel" type="tel" inputmode="tel" placeholder="(00) 00000-0000" value="' + esc(tel ? bonito(tel) : '') + '">';
+  h += '<div class="acoes-form">';
+  h += '<button class="btn btn-azul" id="entrar">Continuar</button>';
+  h += '</div>';
+  h += '<p class="dica">Se for a primeira vez, o próximo passo é o cadastro da criança.</p>';
+  h += '</div>';
 
   app.innerHTML = h;
 
   document.getElementById('entrar').onclick = function () {
-    var t = document.getElementById('tel').value.trim();
-    if (t.replace(/\D/g, '').length < 10) return aviso('Informe o WhatsApp com DDD.', true);
-    guardar(CHAVE_FILHOS, t);
+    var t = soDigitos(document.getElementById('tel').value);
+    if (t.length < 10) return aviso('Informe o WhatsApp com DDD.', true);
+    guardar(CHAVE_TEL, t);
     buscar(t);
   };
-
-  var link = document.querySelector('[data-ir="cadastro"]');
-  if (link) link.onclick = function (e) { e.preventDefault(); irPara('cadastro'); };
+  document.getElementById('tel').focus();
 }
 
-/* ---------- busca por telefone ---------- */
 function buscar(telefone) {
   app.innerHTML = '<div class="carregando">Procurando…</div>';
 
   chamar('buscar', { telefone: telefone }).then(function (r) {
-    if (!r.encontrou || !r.criancas.length) {
-      telaCadastro();
-      return;
-    }
+    if (!r.encontrou || !r.criancas.length) { telaCadastro(); return; }
     guardar(CHAVE_NOME, r.responsavel || '');
-    guardar(CHAVE_FILHOS, telefone);
-    telaMeus(r);
+    telaFilhos(r);
   }).catch(function (e) {
     app.innerHTML = '<div class="erro-box">' + esc(e.message) + '</div>' +
       '<a class="voltar" href="#inicio">← Voltar</a>';
   });
 }
 
-/* ---------- tela: meus filhos ---------- */
-function telaMeus(pronto) {
-  if (pronto) return pintarMeus(pronto);
+/* ---------- meus filhos ---------- */
+function telaFilhos(pronto) {
+  if (pronto) return pintarFilhos(pronto);
 
   app.innerHTML = '<div class="carregando">Carregando…</div>';
-  var tel = ler(CHAVE_FILHOS, '');
+  var tel = ler(CHAVE_TEL, '');
   if (!tel) { irPara('inicio'); return; }
 
-  chamar('buscar', { telefone: tel }).then(pintarMeus).catch(function (e) {
+  chamar('buscar', { telefone: tel }).then(pintarFilhos).catch(function (e) {
     app.innerHTML = '<div class="erro-box">' + esc(e.message) + '</div>' +
       '<a class="voltar" href="#inicio">← Voltar</a>';
   });
 }
 
-function pintarMeus(r) {
+function pintarFilhos(r) {
   var nome = ler(CHAVE_NOME, '');
+  telDoCadastro = soDigitos(ler(CHAVE_TEL, ''));
   var h = '';
 
   h += '<div class="ola-bloco">';
-  h += '<div class="ola-rotulo">Seus filhos</div>';
+  h += '<div class="ola-rotulo">Meus filhos</div>';
   h += '<h1 class="ola">' + (nome ? 'Olá, ' + esc(String(nome).split(' ')[0]) : 'Olá') + '</h1>';
   h += '</div>';
 
   h += '<div id="msg"></div>';
+
+  var temNovo = r.criancas.some(function (c) { return !c.presente && !c.saida; });
+
+  if (temNovo) {
+    h += '<div class="painel-form" id="blocoTel">';
+    h += '<label for="telDia">Seu WhatsApp de hoje <span class="obrig">obrigatório</span></label>';
+    h += '<input id="telDia" type="tel" inputmode="tel" placeholder="(00) 00000-0000">';
+    h += '<button class="link-cad" id="usarCad">usar o número do meu cadastro — ' + esc(bonito(telDoCadastro)) + '</button>';
+    h += '<p class="dica">Se acontecer algo com a criança, é neste número que vamos chamar você.</p>';
+    h += '</div>';
+  }
 
   r.criancas.forEach(function (c) {
     var classe = c.saida ? 'fora' : (c.presente ? 'dentro' : 'novo');
 
     h += '<div class="cartao ' + classe + '">';
     h += '<div class="cartao-topo">';
+    h += '<div>';
     h += '<div class="cartao-nome">' + esc(c.nome) + '</div>';
+    h += '<div class="sala-info">' + esc(c.sala) + (c.idade !== null && c.idade !== undefined ? ' · ' + c.idade + ' ano' + (c.idade === 1 ? '' : 's') : '') + '</div>';
+    h += '</div>';
     h += '<span class="tag-sala">' + esc(c.sala) + '</span>';
     h += '</div>';
 
-    if (c.necessidade) {
-      h += '<div class="alerta-saude">⚠ ' + esc(c.necessidade) + '</div>';
-    }
+    if (c.necessidade) h += '<div class="alerta-saude">⚠ ' + esc(c.necessidade) + '</div>';
 
     if (c.saida) {
-      h += '<div class="estado">Saiu às <b>' + esc(c.saida) + '</b></div>';
+      h += '<div class="estado">Retirado às <b>' + esc(c.saida) + '</b></div>';
       h += '<div class="codigo-mini">Código do dia: <b>' + esc(c.codigo) + '</b></div>';
     } else if (c.presente) {
       h += '<div class="estado">Na sala desde <b>' + esc(c.entrada) + '</b></div>';
@@ -190,6 +186,11 @@ function pintarMeus(r) {
 
   app.innerHTML = h;
 
+  var usar = document.getElementById('usarCad');
+  if (usar) usar.onclick = function () {
+    document.getElementById('telDia').value = bonito(telDoCadastro);
+  };
+
   document.querySelectorAll('[data-checkin]').forEach(function (b) {
     b.onclick = function () { fazerCheckin(b.getAttribute('data-checkin'), b); };
   });
@@ -198,13 +199,26 @@ function pintarMeus(r) {
   });
 }
 
+function telDoDia() {
+  var campo = document.getElementById('telDia');
+  if (!campo) return null;   // nenhuma criança nova na tela
+  var d = soDigitos(campo.value);
+  if (d.length < 10) return '';
+  return d;
+}
+
 function fazerCheckin(id, botao) {
+  var tel = telDoDia();
+  if (tel === '') {
+    return aviso('Informe o seu WhatsApp de hoje antes de fazer o check-in.', true);
+  }
+
   botao.disabled = true;
   botao.textContent = 'Registrando…';
 
-  chamar('checkin', { id: id, culto: cultoDoMomento() }).then(function (r) {
+  chamar('checkin', { id: id, telefone: tel, culto: cultoDoMomento() }).then(function (r) {
     aviso(r.nome + ' entrou. Código ' + r.codigo, false);
-    telaMeus();
+    telaFilhos();
   }).catch(function (e) {
     aviso(e.message, true);
     botao.disabled = false;
@@ -219,7 +233,7 @@ function fazerCheckout(id, botao) {
 
   chamar('checkout', { id: id }).then(function (r) {
     aviso('Saída registrada às ' + r.hora + '.', false);
-    telaMeus();
+    telaFilhos();
   }).catch(function (e) {
     aviso(e.message, true);
     botao.disabled = false;
@@ -228,20 +242,16 @@ function fazerCheckout(id, botao) {
 }
 
 function cultoDoMomento() {
-  var d = new Date();
-  var dia = d.getDay();
-  var h = d.getHours();
+  var d = new Date(), dia = d.getDay(), h = d.getHours();
   if (dia === 0) return h < 13 ? 'Família Manhã' : 'Família Noite';
   if (dia === 3) return 'Culto Fé';
   if (dia === 6) return 'Legacy';
   return 'Outro';
 }
 
-/* ---------- tela: cadastro ---------- */
-var contadorFilho = 0;
-
+/* ---------- cadastro ---------- */
 function telaCadastro() {
-  var tel = ler(CHAVE_FILHOS, '');
+  var tel = ler(CHAVE_TEL, '');
   var h = '';
 
   h += '<h1>Cadastro</h1>';
@@ -249,27 +259,21 @@ function telaCadastro() {
   h += '<div id="msg"></div>';
 
   h += '<div class="painel-form">';
-
   h += '<label for="resp">Seu nome completo</label>' +
        '<input id="resp" placeholder="Nome do responsável" autocomplete="name">';
-
   h += '<label for="tel">Seu WhatsApp</label>' +
-       '<input id="tel" type="tel" inputmode="tel" placeholder="(35) 99999-0000" value="' + esc(tel) + '">';
-
+       '<input id="tel" type="tel" inputmode="tel" placeholder="(00) 00000-0000" value="' + esc(tel ? bonito(tel) : '') + '">';
   h += '<div class="bloco-filhos" id="filhos"></div>';
-
   h += '<button class="btn btn-claro" id="addFilho">+ Adicionar outra criança</button>';
-
   h += '<div class="acoes-form">' +
        '<button class="btn btn-azul" id="salvar">Salvar cadastro</button>' +
        '<button class="btn btn-claro" data-ir="inicio">Cancelar</button>' +
        '</div>';
-
   h += '</div>';
 
   app.innerHTML = h;
 
-  document.getElementById('addFilho').onclick = function () { addFilho(); };
+  document.getElementById('addFilho').onclick = addFilho;
   document.getElementById('salvar').onclick = salvarCadastro;
   var cancelar = document.querySelector('[data-ir="inicio"]');
   if (cancelar) cancelar.onclick = function (e) { e.preventDefault(); irPara('inicio'); };
@@ -280,8 +284,6 @@ function telaCadastro() {
 function addFilho() {
   contadorFilho++;
   var n = contadorFilho;
-  var caixa = document.getElementById('filhos');
-
   var div = document.createElement('div');
   div.className = 'filho';
   div.setAttribute('data-filho', n);
@@ -301,16 +303,14 @@ function addFilho() {
     '<label for="aut' + n + '">Outra pessoa autorizada a buscar</label>' +
     '<input id="aut' + n + '" placeholder="Nome de quem pode retirar além de você">';
 
-  caixa.appendChild(div);
+  document.getElementById('filhos').appendChild(div);
 
   var nasc = document.getElementById('nasc' + n);
   nasc.onchange = function () {
     var idade = calcularIdade(nasc.value);
     var alvo = document.getElementById('idade' + n);
     if (idade === null) { alvo.textContent = ''; return; }
-    var sala = salaDaIdade(idade);
-    alvo.innerHTML = '<b>' + idade + ' ano' + (idade === 1 ? '' : 's') + '</b> · sala ' +
-      '<b>' + sala + '</b>';
+    alvo.innerHTML = '<b>' + idade + ' ano' + (idade === 1 ? '' : 's') + '</b> · sala <b>' + salaDaIdade(idade) + '</b>';
   };
 }
 
@@ -327,29 +327,32 @@ function calcularIdade(iso) {
 
 function salaDaIdade(i) {
   if (i === null) return '';
-  if (i <= 2) return 'Berçário';
+  if (i < 3) return 'Abaixo de 3 anos';
   if (i <= 6) return 'Kids';
   if (i <= 9) return 'Juniores';
   if (i <= 13) return 'Link';
-  return 'Fora do Kids';
+  return 'Acima de 13 anos';
 }
 
 function salvarCadastro() {
   var b = document.getElementById('salvar');
   var resp = document.getElementById('resp').value.trim();
-  var tel = document.getElementById('tel').value.trim();
+  var tel = soDigitos(document.getElementById('tel').value);
 
   if (!resp) return aviso('Informe seu nome.', true);
-  if (tel.replace(/\D/g, '').length < 10) return aviso('Informe o WhatsApp com DDD.', true);
+  if (tel.length < 10) return aviso('Informe o WhatsApp com DDD.', true);
 
   var filhos = [];
+  var erro = '';
+
   document.querySelectorAll('[data-filho]').forEach(function (div) {
+    if (erro) return;
     var n = div.getAttribute('data-filho');
     var nome = document.getElementById('nome' + n).value.trim();
     var nasc = document.getElementById('nasc' + n).value;
     if (!nome && !nasc) return;
-    if (!nome) { filhos.push({ erro: 'Toda criança precisa de nome.' }); return; }
-    if (!nasc) { filhos.push({ erro: 'Falta a data de nascimento de ' + nome + '.' }); return; }
+    if (!nome) { erro = 'Toda criança precisa de nome completo.'; return; }
+    if (!nasc) { erro = 'Falta a data de nascimento de ' + nome + '.'; return; }
 
     filhos.push({
       nome: nome,
@@ -362,26 +365,23 @@ function salvarCadastro() {
     });
   });
 
-  var comErro = filhos.filter(function (f) { return f.erro; });
-  if (comErro.length) return aviso(comErro[0].erro, true);
+  if (erro) return aviso(erro, true);
   if (!filhos.length) return aviso('Cadastre pelo menos uma criança.', true);
 
   b.disabled = true;
   b.textContent = 'Salvando…';
 
-  chamar('cadastrar', {
-    responsavel: resp,
-    telefone: tel,
-    filhos: JSON.stringify(filhos)
-  }).then(function (r) {
-    guardar(CHAVE_FILHOS, tel);
-    guardar(CHAVE_NOME, resp);
-    irPara('meus');
-  }).catch(function (e) {
-    aviso(e.message, true);
-    b.disabled = false;
-    b.textContent = 'Salvar cadastro';
-  });
+  chamar('cadastrar', { responsavel: resp, telefone: tel, filhos: JSON.stringify(filhos) })
+    .then(function () {
+      guardar(CHAVE_TEL, tel);
+      guardar(CHAVE_NOME, resp);
+      irPara('filhos');
+    })
+    .catch(function (e) {
+      aviso(e.message, true);
+      b.disabled = false;
+      b.textContent = 'Salvar cadastro';
+    });
 }
 
 /* ---------- início ---------- */

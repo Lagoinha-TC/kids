@@ -29,17 +29,17 @@ var CAB_CRIANCAS = [
 
 var CAB_CHECKINS = [
   'Carimbo de data/hora', 'ID da criança', 'Nome', 'Sala', 'Código',
-  'Entrada', 'Saída', 'Culto', 'Observação do voluntário', 'Registrado por'
+  'Entrada', 'Saída', 'Culto', 'Observação do voluntário', 'Registrado por',
+  'WhatsApp do dia'
 ];
 
-var CAB_EQUIPE = ['Nome', 'Sala', 'Função'];
+var CAB_EQUIPE = ['Nome', 'Sala(s)', 'Função'];
 
 /* Faixas etárias. A sala é sempre CALCULADA pela data de nascimento. */
 var SALAS = [
-  { nome: 'Berçário', min: 0,  max: 2,  cor: '#8EC5E8' },
-  { nome: 'Kids',     min: 3,  max: 6,  cor: '#F6C600' },
-  { nome: 'Juniores', min: 7,  max: 9,  cor: '#F25940' },
-  { nome: 'Link',     min: 10, max: 13, cor: '#3753D2' }
+  { nome: 'Kids',     min: 3,  max: 6,  cor: '#F6C600', idade: '3 a 6 anos' },
+  { nome: 'Juniores', min: 7,  max: 9,  cor: '#F25940', idade: '7 a 9 anos' },
+  { nome: 'Link',     min: 10, max: 13, cor: '#3753D2', idade: '10 a 13 anos' }
 ];
 
 var OPCOES_SEXO = ['Feminino', 'Masculino'];
@@ -54,6 +54,7 @@ function preparar() {
   var ss = planilha();
   garantirAba(ABA_CRIANCAS, CAB_CRIANCAS);
   garantirAba(ABA_CHECKINS, CAB_CHECKINS);
+  garantirColuna(ABA_CHECKINS, 'WhatsApp do dia');
   garantirAba(ABA_EQUIPE, CAB_EQUIPE);
 
   return 'Planilha pronta.\n\nAbas: ' +
@@ -85,7 +86,7 @@ function doGet(e) {
 function rotear(acao, p) {
   switch (acao) {
     case 'salas':    return { salas: SALAS, sexos: OPCOES_SEXO };
-    case 'equipe':   return { equipe: lerEquipe() };
+    case 'equipe':   return lerEquipe();
     case 'buscar':   return buscarPorTelefone(p.telefone);
     case 'cadastrar': return cadastrar(p);
     case 'checkin':  return fazerCheckin(p);
@@ -121,6 +122,15 @@ function garantirAba(nome, cabecalho) {
     aba.setFrozenRows(1);
   }
   return aba;
+}
+
+// acrescenta uma coluna no fim da aba se ela ainda nao existir
+function garantirColuna(nomeAba, titulo) {
+  var aba = planilha().getSheetByName(nomeAba);
+  if (!aba || aba.getLastRow() === 0) return;
+  var cab = aba.getRange(1, 1, 1, aba.getLastColumn()).getValues()[0];
+  if (acharColuna(cab, [titulo]) >= 0) return;
+  aba.getRange(1, cab.length + 1).setValue(titulo).setFontWeight('bold');
 }
 
 function normalizar(t) {
@@ -165,7 +175,21 @@ function salaDaIdade(idade) {
   for (var i = 0; i < SALAS.length; i++) {
     if (idade >= SALAS[i].min && idade <= SALAS[i].max) return SALAS[i].nome;
   }
-  return idade > 13 ? 'Fora do Kids' : '';
+  if (idade < SALAS[0].min) return 'Abaixo de 3 anos';
+  return 'Acima de 13 anos';
+}
+
+function listaDeSalas() {
+  return SALAS.map(function (s) {
+    return { nome: s.nome, cor: s.cor, idade: s.idade };
+  });
+}
+
+// so as salas que tem alguem escalado (na ordem natural: Berçário..Link)
+function salasAtivas(salas) {
+  return SALAS
+    .map(function (s) { return s.nome; })
+    .filter(function (n) { return salas.indexOf(n) !== -1; });
 }
 
 function codigoUnico(dia) {
@@ -368,6 +392,7 @@ function lerCheckinsDoDia(dia) {
   var cEnt = acharColuna(cab, ['entrada']);
   var cSai = acharColuna(cab, ['saida']);
   var cObs = acharColuna(cab, ['observacao']);
+  var cTelDia = acharColuna(cab, ['whatsapp do dia', 'telefone do dia']);
 
   var out = [];
   for (var i = 1; i < dados.length; i++) {
@@ -384,7 +409,8 @@ function lerCheckinsDoDia(dia) {
       entrada: Utilities.formatDate(ent, Session.getScriptTimeZone(), 'HH:mm'),
       saida: sai instanceof Date
         ? Utilities.formatDate(sai, Session.getScriptTimeZone(), 'HH:mm') : '',
-      observacao: cObs >= 0 ? String(l[cObs] || '') : ''
+      observacao: cObs >= 0 ? String(l[cObs] || '') : '',
+      telefoneDia: cTelDia >= 0 ? soDigitos(l[cTelDia]) : ''
     });
   }
   return out;
@@ -403,6 +429,9 @@ function comStatusDoDia(crianca) {
     sala: crianca.sala,
     idade: crianca.idade,
     necessidade: crianca.necessidade,
+    responsavel: crianca.responsavel,
+    telefone: crianca.telefone,               // do cadastro
+    telefoneDia: meu ? (meu.telefoneDia || '') : '',  // o informado no dia
     presente: !!meu,
     codigo: meu ? meu.codigo : '',
     entrada: meu ? meu.entrada : '',
@@ -416,6 +445,14 @@ function fazerCheckin(p) {
   var id = String(p.id || '').trim();
   if (!id) throw new Error('Escolha a criança.');
 
+  // O WhatsApp é OBRIGATÓRIO no check-in: se acontecer algo com a criança
+  // naquele culto, é este numero que tem de funcionar -- nao o do cadastro,
+  // que pode estar velho ou ser de outra pessoa.
+  var telDia = soDigitos(p.telefone);
+  if (telDia.length < 10) {
+    throw new Error('Informe o seu WhatsApp para fazer o check-in.');
+  }
+
   var crianca = null;
   var todas = lerCriancas();
   for (var i = 0; i < todas.length; i++) {
@@ -426,17 +463,37 @@ function fazerCheckin(p) {
   var hoje = lerCheckinsDoDia(new Date());
   for (var j = 0; j < hoje.length; j++) {
     if (hoje[j].id === id) {
-      return { ok: true, jaEstava: true, codigo: hoje[j].codigo, sala: hoje[j].sala };
+      return {
+        ok: true, jaEstava: true, codigo: hoje[j].codigo, sala: hoje[j].sala,
+        telefoneDia: hoje[j].telefoneDia || ''
+      };
     }
   }
 
   var codigo = codigoUnico(new Date());
   var aba = garantirAba(ABA_CHECKINS, CAB_CHECKINS);
   var agora = new Date();
-  aba.appendRow([
-    agora, crianca.id, crianca.nome, crianca.sala, codigo,
-    agora, '', String(p.culto || ''), '', String(p.quem || '')
-  ]);
+  var linhaNova = [];
+  var cabNova = aba.getRange(1, 1, 1, aba.getLastColumn()).getValues()[0];
+  for (var c0 = 0; c0 < cabNova.length; c0++) linhaNova.push('');
+
+  function poeCk(termos, valor) {
+    var col = acharColuna(cabNova, termos);
+    if (col >= 0) linhaNova[col] = valor;
+  }
+  poeCk(['carimbo'], agora);
+  poeCk(['id da crianca', 'id'], crianca.id);
+  poeCk(['nome'], crianca.nome);
+  poeCk(['sala'], crianca.sala);
+  poeCk(['codigo'], codigo);
+  poeCk(['entrada'], agora);
+  poeCk(['saida'], '');
+  poeCk(['culto'], String(p.culto || ''));
+  poeCk(['observacao'], '');
+  poeCk(['registrado por'], String(p.quem || ''));
+  poeCk(['whatsapp do dia', 'telefone do dia'], telDia);
+
+  aba.appendRow(linhaNova);
 
   // formata as colunas de horario na linha recem-criada
   var linha = aba.getLastRow();
@@ -501,6 +558,35 @@ function listaDaSala(p) {
   var hoje = lerCheckinsDoDia(new Date());
   var daSala = hoje.filter(function (c) { return c.sala === sala; });
 
+  // traz o WhatsApp do pai para o voluntario poder acionar na hora.
+  // Preferencia: o numero informado NO DIA do check-in.
+  // Se nao houver (ficha antiga), cai no numero do cadastro.
+  var cadastro = {};
+  lerCriancas().forEach(function (c) { cadastro[c.id] = c; });
+
+  daSala = daSala.map(function (c) {
+    var k = cadastro[c.id] || {};
+    var doDia = soDigitos(c.telefoneDia);
+    var doCad = soDigitos(k.telefone);
+    return {
+      linha: c.linha,
+      id: c.id,
+      nome: c.nome,
+      sala: c.sala,
+      codigo: c.codigo,
+      entrada: c.entrada,
+      saida: c.saida,
+      observacao: c.observacao,
+      responsavel: k.responsavel || '',
+      idade: k.idade,
+      necessidade: k.necessidade || '',
+      telefone: doDia || doCad,
+      telefoneDoCadastro: doCad,
+      telefoneDoDia: doDia,
+      telefoneAtualizado: !!(doDia && doDia !== doCad)
+    };
+  });
+
   var presentes = 0;
   daSala.forEach(function (c) { if (!c.saida) presentes++; });
 
@@ -527,6 +613,7 @@ function gravarObservacao(p) {
   var cId = acharColuna(cab, ['id da crianca', 'id']);
   var cEnt = acharColuna(cab, ['entrada']);
   var cObs = acharColuna(cab, ['observacao']);
+  var cTelDia = acharColuna(cab, ['whatsapp do dia', 'telefone do dia']);
   var agora = new Date();
 
   for (var i = dados.length - 1; i >= 1; i--) {
@@ -568,11 +655,21 @@ function lerEquipe() {
   var cab = dados[0];
   var cNome = acharColuna(cab, ['nome']);
   var cSala = acharColuna(cab, ['sala']);
+  var cFunc = acharColuna(cab, ['funcao']);
   var out = [];
   for (var i = 1; i < dados.length; i++) {
     var nome = String(dados[i][cNome] || '').trim();
     if (!nome) continue;
-    out.push({ nome: nome, sala: cSala >= 0 ? String(dados[i][cSala] || '') : '' });
+    var salasTxt = cSala >= 0 ? String(dados[i][cSala] || '').trim() : '';
+    var salas = [];
+    SALAS.forEach(function (s) {
+      if (salasTxt.indexOf(s.nome) !== -1) salas.push(s.nome);
+    });
+    out.push({
+      nome: nome,
+      salas: salasAtivas(salas),
+      funcao: cFunc >= 0 ? String(dados[i][cFunc] || '').trim() : ''
+    });
   }
-  return out;
+  return { pessoas: out, salas: listaDeSalas() };
 }

@@ -1,26 +1,31 @@
 /* ==========================================================
-   Kids — tela do voluntário
-   Lista as crianças da sala, faz a chamada e registra observação
+   Kids — LAGOINHA TRÊS CORAÇÕES
+   TELA DO VOLUNTÁRIO
+   Chamada da sala · observação · código · WhatsApp do pai
    ========================================================== */
 
 var API = (typeof KIDS_API !== 'undefined') ? KIDS_API : '';
-var CHAVE_SALA = 'kids.sala';
-var CHAVE_NOME = 'kids.voluntario';
+var CHAVE_EU = 'kids.vol.eu';
+var CHAVE_SALA = 'kids.vol.sala';
 
 var app = document.getElementById('app');
+var eu = null;
 var salaAtual = '';
-
-var SALAS = [
-  { nome: 'Berçário', cor: '#8EC5E8' },
-  { nome: 'Kids',     cor: '#F6C600' },
-  { nome: 'Juniores', cor: '#F25940' },
-  { nome: 'Link',     cor: '#3753D2' }
-];
+var dadosSalas = [];
 
 function esc(s) {
   return String(s == null ? '' : s)
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+function soDigitos(t) { return String(t || '').replace(/\D/g, ''); }
+
+function bonito(t) {
+  var d = soDigitos(t);
+  if (d.length === 11) return '(' + d.slice(0, 2) + ') ' + d.slice(2, 7) + '-' + d.slice(7);
+  if (d.length === 10) return '(' + d.slice(0, 2) + ') ' + d.slice(2, 6) + '-' + d.slice(6);
+  return d;
 }
 
 function chamar(acao, dados) {
@@ -50,27 +55,72 @@ function aviso(msg, erro) {
   var c = document.getElementById('msg');
   if (!c) return;
   c.innerHTML = '<div class="aviso ' + (erro ? 'ruim' : 'bom') + '">' + esc(msg) + '</div>';
+  c.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
-/* ---------- escolher sala ---------- */
-function telaEscolha() {
+/* ---------- 1. quem é você ---------- */
+function telaQuem() {
+  app.innerHTML = '<div class="carregando">Carregando…</div>';
+
+  chamar('equipe').then(function (r) {
+    dadosSalas = r.salas || [];
+    var h = '';
+
+    h += '<h1>Quem é você?</h1>';
+    h += '<div class="sub">Toque no seu nome. Fica guardado neste celular.</div>';
+    h += '<div id="msg"></div>';
+    h += '<div class="lista-nomes">';
+
+    (r.pessoas || []).forEach(function (p) {
+      h += '<button class="nome-btn" data-nome="' + esc(p.nome) + '">' +
+           '<span class="nome-txt">' + esc(p.nome) + '</span>' +
+           '<span class="nome-func">' + esc(p.funcao || '') + '</span></button>';
+    });
+
+    h += '</div>';
+
+    app.innerHTML = h;
+
+    document.querySelectorAll('[data-nome]').forEach(function (b) {
+      b.onclick = function () {
+        eu = b.getAttribute('data-nome');
+        guardar(CHAVE_EU, eu);
+        telaSalas();
+      };
+    });
+  }).catch(function (e) {
+    app.innerHTML = '<div class="erro-box">' + esc(e.message) + '</div>';
+  });
+}
+
+/* ---------- 2. escolher a sala ---------- */
+function telaSalas() {
   var h = '';
-  h += '<div class="hero">';
-  h += '<p class="hero-sub">Qual sala você está atendendo hoje?</p>';
+
+  h += '<div class="cabeca-meu">';
+  h += '<div><div class="ola-rotulo">Voluntário</div>';
+  h += '<h1 class="ola">' + esc(String(eu || '').split(' ')[0]) + '</h1></div>';
+  h += '<button class="btn btn-claro btn-trocar" id="trocarEu">Trocar</button>';
   h += '</div>';
 
+  h += '<div class="sub">Qual sala você está atendendo hoje?</div>';
+
   h += '<div class="salas">';
-  SALAS.forEach(function (s) {
-    h += '<button class="sala-btn" data-sala="' + esc(s.nome) + '" ' +
-         'style="border-color:' + s.cor + '">' +
+  dadosSalas.forEach(function (s) {
+    h += '<button class="sala-btn" data-sala="' + esc(s.nome) + '">' +
          '<span class="sala-cor" style="background:' + s.cor + '"></span>' +
-         '<span class="sala-nome">' + esc(s.nome) + '</span></button>';
+         '<span class="sala-nome">' + esc(s.nome) + '</span>' +
+         '<span class="sala-idade">' + esc(s.idade || '') + '</span></button>';
   });
   h += '</div>';
 
-  h += '<a class="voltar" href="index.html">← Área do responsável</a>';
-
   app.innerHTML = h;
+
+  document.getElementById('trocarEu').onclick = function () {
+    guardar(CHAVE_EU, '');
+    eu = null;
+    telaQuem();
+  };
 
   document.querySelectorAll('[data-sala]').forEach(function (b) {
     b.onclick = function () {
@@ -81,13 +131,13 @@ function telaEscolha() {
   });
 }
 
-/* ---------- lista da sala ---------- */
+/* ---------- 3. a sala ---------- */
 function telaSala() {
   app.innerHTML = '<div class="carregando">Carregando…</div>';
 
   chamar('sala', { sala: salaAtual }).then(function (r) {
+    var cor = (dadosSalas.filter(function (s) { return s.nome === salaAtual; })[0] || {}).cor || '#3753D2';
     var h = '';
-    var cor = (SALAS.filter(function (s) { return s.nome === salaAtual; })[0] || {}).cor || '#3753D2';
 
     h += '<div class="sala-topo" style="background:' + cor + '">';
     h += '<div class="sala-nome-grande">' + esc(salaAtual) + '</div>';
@@ -111,18 +161,47 @@ function telaSala() {
         h += '<div class="crianca' + (c.saida ? ' saiu' : '') + '">';
 
         h += '<div class="crianca-topo">';
+        h += '<div>';
         h += '<div class="crianca-nome">' + esc(c.nome) + '</div>';
+        h += '<div class="sala-info">' + esc(c.sala) +
+             (c.idade !== null && c.idade !== undefined ? ' · ' + c.idade + ' ano' + (c.idade === 1 ? '' : 's') : '') +
+             '</div>';
+        h += '</div>';
         h += '<div class="crianca-codigo">' + esc(c.codigo) + '</div>';
         h += '</div>';
+
+        if (c.necessidade) h += '<div class="alerta-saude">⚠ ' + esc(c.necessidade) + '</div>';
 
         h += '<div class="crianca-info">';
         h += '<span>Entrada <b>' + esc(c.entrada) + '</b></span>';
         if (c.saida) h += '<span class="saiu-txt">Saiu <b>' + esc(c.saida) + '</b></span>';
         h += '</div>';
 
+        // ---- contato do pai ----
+        if (c.telefone) {
+          h += '<div class="contato-pai">';
+          h += '<div class="contato-info">';
+          h += '<div class="contato-nome">' + esc(c.responsavel || 'Responsável') + '</div>';
+          h += '<div class="contato-tel">' + esc(bonito(c.telefone)) + '</div>';
+          h += '</div>';
+          h += '<a class="btn-zap" target="_blank" rel="noopener" ' +
+               'href="https://wa.me/55' + esc(c.telefone) + '?text=' +
+               encodeURIComponent(mensagemPai(c)) + '">';
+          h += '<svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true">' +
+               '<path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2 22l5.25-1.38a9.9 9.9 0 0 0 4.79 1.22h.01c5.46 0 9.91-4.45 9.91-9.91S17.5 2 12.04 2zm5.8 14.03c-.24.68-1.4 1.3-1.94 1.35-.5.05-.97.23-3.27-.68-2.77-1.09-4.5-3.94-4.64-4.13-.13-.19-1.1-1.47-1.1-2.8 0-1.33.7-1.98.95-2.25.24-.27.53-.34.71-.34.18 0 .36 0 .52.01.17.01.39-.06.61.47.23.55.78 1.9.85 2.04.07.14.11.3.02.49-.09.19-.14.3-.27.47-.14.16-.29.36-.41.48-.14.14-.28.29-.12.57.16.27.71 1.17 1.52 1.9 1.05.93 1.93 1.22 2.2 1.36.27.14.43.12.59-.07.16-.19.68-.79.86-1.06.18-.27.36-.22.61-.13.24.09 1.55.73 1.82.86.27.14.45.2.51.32.07.11.07.68-.17 1.36z"/></svg>';
+          h += '<span>Chamar no WhatsApp</span></a>';
+          h += '</div>';
+          if (c.telefoneAtualizado) {
+            h += '<div class="nota-tel">Número informado hoje no check-in</div>';
+          }
+        } else {
+          h += '<div class="sem-tel">Sem WhatsApp registrado</div>';
+        }
+
+        // ---- observação ----
         h += '<div class="obs-bloco">';
         h += '<textarea class="obs" data-obs="' + esc(c.id) + '" rows="2" ' +
-             'placeholder="Algo que observou neste culto (opcional)">' +
+             'placeholder="O que aconteceu com a criança neste culto (opcional)">' +
              esc(c.observacao) + '</textarea>';
         h += '<button class="btn-mini" data-salvar-obs="' + esc(c.id) + '">Salvar observação</button>';
         h += '</div>';
@@ -136,8 +215,7 @@ function telaSala() {
       h += '</div>';
     }
 
-    h += '<a class="voltar" href="#" id="trocar">← Trocar de sala</a>';
-    h += '<a class="voltar" href="index.html">Área do responsável →</a>';
+    h += '<a class="voltar" href="#" id="trocarSala">← Trocar de sala</a>';
 
     app.innerHTML = h;
 
@@ -180,22 +258,36 @@ function telaSala() {
       };
     });
 
-    var trocar = document.getElementById('trocar');
+    var trocar = document.getElementById('trocarSala');
     if (trocar) trocar.onclick = function (e) {
       e.preventDefault();
       guardar(CHAVE_SALA, '');
-      telaEscolha();
+      telaSalas();
     };
 
   }).catch(function (e) {
     app.innerHTML = '<div class="erro-box">' + esc(e.message) + '</div>' +
       '<a class="voltar" href="#" id="volta">← Voltar</a>';
     var v = document.getElementById('volta');
-    if (v) v.onclick = function (ev) { ev.preventDefault(); telaEscolha(); };
+    if (v) v.onclick = function (ev) { ev.preventDefault(); telaSalas(); };
   });
 }
 
+function mensagemPai(c) {
+  var primeiro = String(c.nome || '').split(' ')[0];
+  return 'Olá! Aqui é da sala ' + (c.sala || '') + ' da Lagoinha Kids, falando sobre ' +
+         primeiro + '.';
+}
+
 /* ---------- início ---------- */
-var salva = ler(CHAVE_SALA, '');
-if (salva) { salaAtual = salva; telaSala(); }
-else telaEscolha();
+eu = ler(CHAVE_EU, null);
+salaAtual = ler(CHAVE_SALA, '');
+
+if (eu) {
+  chamar('equipe').then(function (r) {
+    dadosSalas = r.salas || [];
+    if (salaAtual) telaSala(); else telaSalas();
+  }).catch(function () { telaQuem(); });
+} else {
+  telaQuem();
+}
