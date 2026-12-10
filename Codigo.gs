@@ -1764,7 +1764,9 @@ function listaDaSala(p) {
     var doDia = soDigitos(c.telefoneDia);
     var doCad = soDigitos(k.telefone);
     return {
-      linha: c.linha, id: c.id, nome: c.nome, sala: c.sala,
+      linha: c.linha, id: c.id,
+      nome: k.nome || c.nome,               // manda o cadastro, não o check-in
+      sala: k.sala || c.sala,
       codigo: c.codigoDia || c.codigo,      // o do dia, é o que o pai mostra
       codigoFixo: k.codigo || '',
       foto: fotos[c.id] || '',
