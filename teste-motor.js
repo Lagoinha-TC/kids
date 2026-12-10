@@ -47,6 +47,7 @@ function abaFalsa(nome) {
       },
       setValue: (v) => { linhas[r - 1][c - 1] = v; },
       setFontWeight: () => {},
+      setNumberFormat: () => {},
     }),
     getDataRange: () => ({
       getValues: () => linhas.map(r => {

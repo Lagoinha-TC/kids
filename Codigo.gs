@@ -432,10 +432,17 @@ function fazerCheckin(p) {
 
   var codigo = codigoUnico(new Date());
   var aba = garantirAba(ABA_CHECKINS, CAB_CHECKINS);
+  var agora = new Date();
   aba.appendRow([
-    new Date(), crianca.id, crianca.nome, crianca.sala, codigo,
-    new Date(), '', String(p.culto || ''), '', String(p.quem || '')
+    agora, crianca.id, crianca.nome, crianca.sala, codigo,
+    agora, '', String(p.culto || ''), '', String(p.quem || '')
   ]);
+
+  // formata as colunas de horario na linha recem-criada
+  var linha = aba.getLastRow();
+  var cab = aba.getRange(1, 1, 1, aba.getLastColumn()).getValues()[0];
+  var cEnt = acharColuna(cab, ['entrada']);
+  if (cEnt >= 0) aba.getRange(linha, cEnt + 1).setNumberFormat('HH:mm');
 
   return { ok: true, codigo: codigo, sala: crianca.sala, nome: crianca.nome };
 }
@@ -461,7 +468,9 @@ function fazerCheckout(p) {
     if (!(ent instanceof Date) || !mesmoDia(ent, agora)) continue;
     if (String(dados[i][cId] || '').trim() !== id) continue;
     if (dados[i][cSai] instanceof Date) continue;
-    aba.getRange(i + 1, cSai + 1).setValue(agora);
+    var celula = aba.getRange(i + 1, cSai + 1);
+    celula.setValue(agora);
+    celula.setNumberFormat('HH:mm');
     achou = true;
     break;
   }
