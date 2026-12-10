@@ -497,7 +497,7 @@ function telaCodigos(criancas, erros, jaEram) {
   h += '<div class="prosseguir">';
   h += '<div class="prosseguir-ico">→</div>';
   h += '<div class="prosseguir-txt">';
-  h += '<b>Próximo passo: leve a criança até a sala.</b>';
+  h += '<b>Próximo passo: leve a criança até a sala (2º subsolo) após o Momento da Oferta</b>';
   h += '<span>Na porta, mostre este código ao voluntário. Ele confere e recebe a criança.</span>';
   h += '</div>';
   h += '</div>';
