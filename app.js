@@ -76,10 +76,18 @@ function irPara(tela) {
 }
 
 /* ---------- início ---------- */
+function cultoLocal() {
+  var d = new Date(), dia = d.getDay(), h = d.getHours();
+  if (dia === 0) return h < 13 ? 'Família Manhã' : 'Família Noite';
+  if (dia === 3) return 'Culto Fé';
+  return 'Outro';   // sabado (Legacy) nao tem Kids
+}
+
 function carregarCultos() {
+  cultoSugerido = cultoLocal();          // ja deixa pronto, sem esperar o motor
   return chamar('cultos').then(function (r) {
     if (r.cultos && r.cultos.length) cultos = r.cultos;
-    cultoSugerido = r.sugerido || '';
+    if (r.sugerido) cultoSugerido = r.sugerido;
     return r;
   }).catch(function () { return null; });
 }

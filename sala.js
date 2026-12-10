@@ -55,6 +55,13 @@ function ler(k, p) {
   try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : p; } catch (e) { return p; }
 }
 
+function cultoLocal() {
+  var d = new Date(), dia = d.getDay(), h = d.getHours();
+  if (dia === 0) return h < 13 ? 'Família Manhã' : 'Família Noite';
+  if (dia === 3) return 'Culto Fé';
+  return 'Outro';
+}
+
 function nomeDia(d) {
   return ['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'][d.getDay()];
 }
@@ -387,9 +394,10 @@ eu = ler(CHAVE_EU, null);
 salaAtual = ler(CHAVE_SALA, '');
 
 function abrir() {
+  cultoSugerido = cultoLocal();
   chamar('cultos').then(function (c) {
     if (c.cultos && c.cultos.length) cultos = c.cultos;
-    cultoSugerido = c.sugerido || '';
+    if (c.sugerido) cultoSugerido = c.sugerido;
   }).catch(function () {}).then(function () {
     if (!eu) { telaQuem(); return; }
     chamar('equipe').then(function (r) {
