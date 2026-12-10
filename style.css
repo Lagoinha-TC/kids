@@ -342,6 +342,44 @@ textarea{min-height:70px;resize:vertical;line-height:1.4}
 }
 .bloco-culto label{margin-top:0}
 
+
+/* ---------- quem está na aula ---------- */
+.bloco-aula{margin-bottom:14px}
+.bloco-aula label{margin-top:0;margin-bottom:10px}
+.aula-chips{display:flex;flex-wrap:wrap;gap:7px;min-height:22px;margin-bottom:10px}
+.aula-vazio{font-size:12.5px;color:var(--cinza);font-style:italic}
+.chip{
+  display:inline-flex;align-items:center;gap:6px;
+  background:#EEF1FC;color:var(--azul);border-radius:99px;
+  padding:6px 6px 6px 12px;font-size:12.5px;font-weight:700;
+}
+.chip-x{
+  background:rgba(55,83,210,.14);border:0;color:var(--azul);
+  width:18px;height:18px;border-radius:50%;cursor:pointer;
+  font-size:13px;line-height:1;font-family:inherit;padding:0;
+  display:flex;align-items:center;justify-content:center;
+}
+.chip-x:hover{background:rgba(55,83,210,.28)}
+.aula-lista{margin-top:12px;border-top:1px solid var(--linha);padding-top:12px}
+.aula-todos{display:flex;flex-direction:column;gap:6px;max-height:320px;overflow-y:auto}
+.aula-pessoa{
+  display:flex;align-items:center;gap:11px;
+  background:#FBFAF9;border:1px solid var(--linha);border-radius:10px;
+  padding:11px 13px;font-family:inherit;font-size:13.5px;font-weight:600;
+  color:var(--texto);cursor:pointer;text-align:left;
+}
+.aula-pessoa:hover{background:#F4F3F0}
+.aula-pessoa.on{background:#EEF1FC;border-color:var(--azul);color:var(--azul)}
+.aula-pessoa .check{
+  width:18px;height:18px;border-radius:5px;border:1.5px solid var(--linha);
+  display:flex;align-items:center;justify-content:center;
+  font-size:11px;font-weight:800;flex-shrink:0;background:#fff;
+}
+.aula-pessoa.on .check{background:var(--azul);border-color:var(--azul);color:#fff}
+
+/* seta na lista de nomes */
+.nome-seta{font-size:19px;color:var(--cinza-claro);flex-shrink:0;line-height:1}
+
 /* ---------- celular ---------- */
 @media(max-width:640px){
   .topo{padding:9px 0}

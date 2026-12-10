@@ -12,6 +12,7 @@ var app = document.getElementById('app');
 var eu = null;
 var salaAtual = '';
 var dadosSalas = [];
+var dadosPessoas = [];
 var cultos = ['Culto Fé', 'Família Manhã', 'Família Noite', 'Outro'];
 var cultoSugerido = '';
 var cultoEscolhido = '';
@@ -71,6 +72,7 @@ function telaQuem() {
 
   chamar('equipe').then(function (r) {
     dadosSalas = r.salas || [];
+    dadosPessoas = r.pessoas || [];
     var h = '';
 
     h += '<h1>Quem é você?</h1>';
@@ -81,7 +83,7 @@ function telaQuem() {
     (r.pessoas || []).forEach(function (p) {
       h += '<button class="nome-btn" data-nome="' + esc(p.nome) + '">' +
            '<span class="nome-txt">' + esc(p.nome) + '</span>' +
-           '<span class="nome-func">' + esc(p.funcao || '') + '</span></button>';
+           '<span class="nome-seta">›</span></button>';
     });
 
     h += '</div>';
@@ -166,6 +168,14 @@ function telaSala() {
     h += '<div class="sala-topo" style="background:' + cor + '">';
     h += '<div class="sala-nome-grande">' + esc(salaAtual) + '</div>';
     h += '<div class="sala-sub">' + esc(r.data) + (r.culto ? ' · ' + esc(r.culto) : '') + '</div>';
+    h += '</div>';
+
+    // ---- quem está na aula hoje ----
+    h += '<div class="painel-form bloco-aula">';
+    h += '<label>Quem está na aula hoje</label>';
+    h += '<div class="aula-chips" id="aulaChips"></div>';
+    h += '<button class="link-cad" id="marcarAula">+ marcar quem está comigo</button>';
+    h += '<div class="aula-lista" id="aulaLista" style="display:none"></div>';
     h += '</div>';
 
     h += '<div class="cards">';
@@ -282,6 +292,8 @@ function telaSala() {
       };
     });
 
+    montarBlocoAula(r);
+
     var trocar = document.getElementById('trocarSala');
     if (trocar) trocar.onclick = function (e) {
       e.preventDefault();
@@ -295,6 +307,73 @@ function telaSala() {
     var v = document.getElementById('volta');
     if (v) v.onclick = function (ev) { ev.preventDefault(); telaSalas(); };
   });
+}
+
+
+/* ---------- quem está na aula ---------- */
+function montarBlocoAula(r) {
+  var chips = document.getElementById('aulaChips');
+  var btn = document.getElementById('marcarAula');
+  var lista = document.getElementById('aulaLista');
+  if (!chips) return;
+
+  var culto = r.culto || cultoEscolhido || cultoSugerido || '';
+  var atuais = [];
+
+  function pinta() {
+    if (!atuais.length) {
+      chips.innerHTML = '<span class="aula-vazio">Ninguém marcado ainda</span>';
+    } else {
+      chips.innerHTML = atuais.map(function (n) {
+        return '<span class="chip">' + esc(n) +
+               '<button class="chip-x" data-tirar="' + esc(n) + '" aria-label="remover">×</button></span>';
+      }).join('');
+      chips.querySelectorAll('[data-tirar]').forEach(function (x) {
+        x.onclick = function () {
+          var alvo = x.getAttribute('data-tirar');
+          atuais = atuais.filter(function (n) { return n !== alvo; });
+          gravar();
+        };
+      });
+    }
+  }
+
+  function gravar() {
+    chamar('aula', { sala: r.sala, culto: culto, voluntarios: atuais.join(';') })
+      .then(function () { pinta(); })
+      .catch(function (e) { aviso(e.message, true); });
+  }
+
+  chamar('aulaHoje', { sala: r.sala, culto: culto }).then(function (a) {
+    atuais = a.voluntarios || [];
+    pinta();
+  }).catch(function () { pinta(); });
+
+  btn.onclick = function () {
+    if (lista.style.display === 'block') { lista.style.display = 'none'; return; }
+
+    var h = '<div class="aula-todos">';
+    dadosPessoas.forEach(function (p) {
+      var marcado = atuais.indexOf(p.nome) !== -1;
+      h += '<button class="aula-pessoa' + (marcado ? ' on' : '') + '" data-add="' + esc(p.nome) + '">' +
+           '<span class="check">' + (marcado ? '✓' : '') + '</span>' +
+           '<span>' + esc(p.nome) + '</span></button>';
+    });
+    h += '</div>';
+    lista.innerHTML = h;
+    lista.style.display = 'block';
+
+    lista.querySelectorAll('[data-add]').forEach(function (b) {
+      b.onclick = function () {
+        var n = b.getAttribute('data-add');
+        var i = atuais.indexOf(n);
+        if (i === -1) atuais.push(n); else atuais.splice(i, 1);
+        b.classList.toggle('on');
+        b.querySelector('.check').textContent = b.classList.contains('on') ? '✓' : '';
+        gravar();
+      };
+    });
+  };
 }
 
 function mensagemPai(c) {
@@ -315,6 +394,7 @@ function abrir() {
     if (!eu) { telaQuem(); return; }
     chamar('equipe').then(function (r) {
       dadosSalas = r.salas || [];
+      dadosPessoas = r.pessoas || [];
       if (salaAtual) telaSala(); else telaSalas();
     }).catch(function () { telaQuem(); });
   });

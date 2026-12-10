@@ -16,6 +16,7 @@ const store = {
   Checkins: [CAB_CK.slice()],
   Equipe: [CAB_EQ.slice()],
   Presencas: [CAB_PR.slice()],
+  Aulas: [['Data','Dia da semana','Culto','Sala','Voluntário','Registrado em']],
 };
 
 function abaFalsa(nome) {
@@ -26,6 +27,7 @@ function abaFalsa(nome) {
     getLastRow: () => linhas.length,
     getLastColumn: () => largura,
     setFrozenRows: () => {},
+    deleteRow: (r) => { linhas.splice(r - 1, 1); },
     appendRow: (l) => {
       const linha = [];
       for (let i = 0; i < largura; i++) linha.push(l[i] === undefined ? '' : l[i]);
@@ -239,6 +241,30 @@ checa('devolve as salas ativas', Array.isArray(eq.salas) && eq.salas.length === 
       JSON.stringify((eq.salas || []).map(s => s.nome)));
 checa('quem tem 2 salas aparece com 2',
       eq.pessoas[1].salas.length === 2, JSON.stringify(eq.pessoas[1].salas));
+
+
+console.log('\n17. Quem esta na aula');
+gravarAula({ sala: 'Kids', culto: 'Família Noite', voluntarios: 'Evelyn Ramalho; Elias Fernandes' });
+let hje = lerAulaDeHoje({ sala: 'Kids', culto: 'Família Noite' });
+checa('gravou 2 voluntarios', hje.voluntarios.length === 2, String(hje.voluntarios.length));
+checa('nomes corretos', hje.voluntarios.join(', ') === 'Evelyn Ramalho, Elias Fernandes',
+      hje.voluntarios.join(', '));
+
+gravarAula({ sala: 'Kids', culto: 'Família Noite', voluntarios: 'Evelyn Ramalho' });
+hje = lerAulaDeHoje({ sala: 'Kids', culto: 'Família Noite' });
+checa('regravar nao duplica', hje.voluntarios.length === 1, String(hje.voluntarios.length));
+
+gravarAula({ sala: 'Juniores', culto: 'Família Noite', voluntarios: 'Evelyn Ramalho' });
+hje = lerAulaDeHoje({ sala: 'Kids', culto: 'Família Noite' });
+checa('nao mistura salas', hje.voluntarios.length === 1, String(hje.voluntarios.length));
+
+console.log('\n18. A presenca registra quem estava na aula');
+atualizarPresencas();
+const linhasPr = store.Presencas.slice(1).filter(function (l) { return l[4]; });
+checa('gerou linhas de presenca', linhasPr.length > 0, String(linhasPr.length));
+checa('coluna "Voluntarios na aula" preenchida',
+      linhasPr.some(function (l) { return String(l[11] || '').indexOf('Evelyn') !== -1; }),
+      String(linhasPr[0] && linhasPr[0][11]));
 
 console.log('\n' + (falhas === 0 ? 'TODOS OS TESTES PASSARAM' : falhas + ' TESTE(S) FALHARAM'));
 process.exit(falhas === 0 ? 0 : 1);

@@ -51,10 +51,14 @@ var ALFABETO_CODIGO = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // sem I, O, 0, 1
 var CULTOS = ['Culto Fé', 'Família Manhã', 'Família Noite', 'Outro'];
 
 var ABA_PRESENCAS = 'Presencas';
+var ABA_AULAS = 'Aulas';
+
+var CAB_AULAS = ['Data', 'Dia da semana', 'Culto', 'Sala', 'Voluntário', 'Registrado em'];
 
 var CAB_PRESENCAS = [
   'Data', 'Dia da semana', 'Culto', 'Sala', 'Criança',
-  'Entrada', 'Saída', 'Observação?', 'Observação', 'Responsável', 'WhatsApp do dia'
+  'Entrada', 'Saída', 'Observação?', 'Observação', 'Responsável', 'WhatsApp do dia',
+  'Voluntários na aula'
 ];
 
 
@@ -67,6 +71,8 @@ function preparar() {
   garantirAba(ABA_CHECKINS, CAB_CHECKINS);
   garantirColuna(ABA_CHECKINS, 'WhatsApp do dia');
   garantirAba(ABA_PRESENCAS, CAB_PRESENCAS);
+  garantirAba(ABA_AULAS, CAB_AULAS);
+  garantirColuna(ABA_PRESENCAS, 'Voluntários na aula');
   garantirAba(ABA_EQUIPE, CAB_EQUIPE);
 
   return 'Planilha pronta.\n\nAbas: ' +
@@ -100,6 +106,8 @@ function rotear(acao, p) {
     case 'salas':    return { salas: SALAS, sexos: OPCOES_SEXO };
     case 'cultos':   return { cultos: CULTOS, sugerido: cultoSugerido() };
     case 'presencas': return atualizarPresencas();
+    case 'aula':     return gravarAula(p);
+    case 'aulaHoje': return lerAulaDeHoje(p);
     case 'equipe':   return lerEquipe();
     case 'buscar':   return buscarPorTelefone(p.telefone);
     case 'cadastrar': return cadastrar(p);
@@ -152,6 +160,98 @@ function garantirColuna(nomeAba, titulo) {
  * CULTOS E PRESENÇAS
  * ========================================================== */
 
+/* ==========================================================
+ * QUEM ESTÁ NA AULA
+ * O voluntário marca quem está com ele na sala naquele culto.
+ * Isso vai para a aba Aulas e também para a coluna
+ * "Voluntários na aula" da aba Presencas.
+ * ========================================================== */
+
+function lerAulas() {
+  var aba = planilha().getSheetByName(ABA_AULAS);
+  if (!aba || aba.getLastRow() < 2) return [];
+  var dados = aba.getDataRange().getValues();
+  var cab = dados[0];
+  var cData = acharColuna(cab, ['data']);
+  var cCulto = acharColuna(cab, ['culto']);
+  var cSala = acharColuna(cab, ['sala']);
+  var cVol = acharColuna(cab, ['voluntario']);
+  var out = [];
+  for (var i = 1; i < dados.length; i++) {
+    var l = dados[i];
+    var vol = String(l[cVol] || '').trim();
+    if (!vol) continue;
+    out.push({
+      linha: i + 1,
+      data: String(l[cData] || '').trim(),
+      culto: String(l[cCulto] || '').trim(),
+      sala: String(l[cSala] || '').trim(),
+      voluntario: vol
+    });
+  }
+  return out;
+}
+
+function hojeTxt() {
+  return Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd/MM/yyyy');
+}
+
+/* Grava (ou corrige) a lista de quem está na aula.
+ * p.sala, p.culto, p.voluntarios = "Evelyn; Gabriel"
+ */
+function gravarAula(p) {
+  var sala = String(p.sala || '').trim();
+  if (!sala) throw new Error('Escolha a sala.');
+
+  var culto = String(p.culto || cultoIcando()).trim() || 'Outro';
+  var dia = hojeTxt();
+
+  var nomes = String(p.voluntarios || '')
+    .split(/[;,]/)
+    .map(function (n) { return n.trim(); })
+    .filter(function (n) { return !!n; });
+
+  var aba = garantirAba(ABA_AULAS, CAB_AULAS);
+  var dados = aba.getDataRange().getValues();
+
+  // apaga as linhas de hoje para esta sala/culto e regrava
+  for (var i = dados.length - 1; i >= 1; i--) {
+    if (String(dados[i][0] || '').trim() !== dia) continue;
+    if (String(dados[i][2] || '').trim() !== culto) continue;
+    if (String(dados[i][3] || '').trim() !== sala) continue;
+    aba.deleteRow(i + 1);
+  }
+
+  nomes.forEach(function (n) {
+    aba.appendRow([dia, DIAS_SEMANA[new Date().getDay()], culto, sala, n, new Date()]);
+  });
+
+  atualizarPresencas();
+
+  return { ok: true, sala: sala, culto: culto, voluntarios: nomes };
+}
+
+/* Quem já foi marcado hoje nesta sala/culto */
+function lerAulaDeHoje(p) {
+  var sala = String(p.sala || '').trim();
+  var culto = String(p.culto || cultoIcando()).trim() || 'Outro';
+  var dia = hojeTxt();
+
+  var nomes = lerAulas()
+    .filter(function (a) {
+      return a.data === dia && a.sala === sala && a.culto === culto;
+    })
+    .map(function (a) { return a.voluntario; });
+
+  return { sala: sala, culto: culto, data: dia, voluntarios: nomes };
+}
+
+// culto sugerido, usado quando o site não manda nenhum
+function cultoIcando() {
+  return cultoSugerido();
+}
+
+
 // Culto que a data/hora de agora sugere. O pai confirma ou troca na tela.
 function cultoSugerido() {
   var d = new Date();
@@ -191,7 +291,14 @@ function atualizarPresencas() {
   var cCulto = acharColuna(cab, ['culto']);
   var cObs = acharColuna(cab, ['observacao']);
   var cTelDia = acharColuna(cab, ['whatsapp do dia', 'telefone do dia']);
-  var cCulto = acharColuna(cab, ['culto']);
+
+  // quem estava na aula, por data|culto|sala
+  var aulas = {};
+  lerAulas().forEach(function (a) {
+    var k = a.data + '|' + a.culto + '|' + a.sala;
+    if (!aulas[k]) aulas[k] = [];
+    aulas[k].push(a.voluntario);
+  });
 
   var linhas = [];
   for (var i = 1; i < dados.length; i++) {
@@ -218,7 +325,14 @@ function atualizarPresencas() {
       obs ? 'Sim' : 'Não',
       obs,
       k.responsavel || '',
-      doDia || soDigitos(k.telefone)
+      doDia || soDigitos(k.telefone),
+      (function () {
+        var dt = Utilities.formatDate(ent, Session.getScriptTimeZone(), 'dd/MM/yyyy');
+        var cu = String(l[cCulto] || 'Outro').trim() || 'Outro';
+        var sa = String(l[cSala] || '').trim();
+        var quem = aulas[dt + '|' + cu + '|' + sa] || [];
+        return quem.join(', ');
+      })()
     ]);
   }
 
