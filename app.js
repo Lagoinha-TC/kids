@@ -129,15 +129,15 @@ function telaInicio() {
   h += '<button class="caminho" id="btnCad">' +
        '<span class="caminho-ico">✓</span>' +
        '<span class="caminho-txt">' +
-       '<span class="caminho-tit">Já sou cadastrado</span>' +
+       '<span class="caminho-tit">Já tenho cadastro</span>' +
        '<span class="caminho-sub">Entrar com meu WhatsApp e fazer o check-in</span>' +
        '</span></button>';
 
   h += '<button class="caminho" id="btnVis">' +
        '<span class="caminho-ico">+</span>' +
        '<span class="caminho-txt">' +
-       '<span class="caminho-tit">Sou visitante</span>' +
-       '<span class="caminho-sub">Primeira vez aqui — fazemos seu cadastro agora</span>' +
+       '<span class="caminho-tit">Não tenho cadastro</span>' +
+       '<span class="caminho-sub">Fazemos o cadastro da sua família agora</span>' +
        '</span></button>';
 
   h += '<p class="rodape-inicio">Igreja Batista da Lagoinha · Três Corações</p>';
@@ -169,7 +169,7 @@ function telaEntrar() {
     if (t.length < 10) return aviso('Informe o WhatsApp com DDD.', true);
     chamar('entrar', { telefone: t }).then(function (r) {
       if (!r.encontrou) {
-        aviso('Não encontrei esse número. Se for a primeira vez, use "Sou visitante".', true);
+        aviso('Não encontrei esse número. Se for a primeira vez, use "Não tenho cadastro".', true);
         return;
       }
       guardar(CHAVE_TEL, t);
@@ -262,7 +262,6 @@ function pintarFamilia(r, primeiraVez) {
          (f.visitas > 1 ? ' · ' + f.visitas + ' visitas' : '') + '</div>';
     h += '</div>';
 
-    h += blocoCulto();
     h += '<div id="msg"></div>';
 
     /* ---- crianças ---- */
@@ -350,12 +349,16 @@ function pintarFamilia(r, primeiraVez) {
     /* ---- check-in ---- */
     var temNovo = r.criancas.some(function (c) { return !c.presente && !c.saida; });
     if (temNovo) {
+      h += '<div class="bloco-checkin">';
+      h += '<div class="checkin-tit">Fazer o check-in</div>';
+      h += blocoCulto();
       h += '<div class="painel-form">';
       h += '<label for="telDia">Seu WhatsApp de hoje <span class="obrig">obrigatório</span></label>';
       h += '<input id="telDia" type="tel" inputmode="tel" placeholder="(00) 00000-0000" value="' +
            esc(bonito(f.telefone)) + '">';
       h += '<p class="dica">Se acontecer algo com a criança, é neste número que vamos chamar você.</p>';
       h += '<div class="acoes-form"><button class="btn btn-azul" id="btnCheckin">Fazer check-in</button></div>';
+      h += '</div>';
       h += '</div>';
     }
 
@@ -440,7 +443,8 @@ function pintarFamilia(r, primeiraVez) {
         culto: cultoEscolhido || cultoSugerido
       }).then(function (res) {
         guardar(CHAVE_TEL, tel);
-        telaCodigos(res.criancas, res.erros);
+        var jaEram = (res.criancas || []).some(function (c) { return c.jaEstava; });
+        telaCodigos(res.criancas, res.erros, jaEram);
       }).catch(function (e) {
         aviso(e.message, true);
         ck.disabled = false;
@@ -462,28 +466,45 @@ function pintarFamilia(r, primeiraVez) {
 /* ==========================================================
    TELA DE CÓDIGOS (check-in concluído)
    ========================================================== */
-function telaCodigos(criancas, erros) {
+function telaCodigos(criancas, erros, jaEram) {
   var h = '';
   h += '<div class="sucesso-topo">';
   h += '<div class="sucesso-ico">✓</div>';
   h += '<h1 class="sucesso-tit">Check-in feito!</h1>';
-  h += '<p class="sucesso-sub">Mostre o código de cada criança ao voluntário na entrada e na saída.</p>';
+  h += '<p class="sucesso-sub">Confira o código de cada criança. É ele que o voluntário ' +
+       'confere na entrada e na saída.</p>';
   h += '</div>';
 
   if (erros && erros.length) {
     h += '<div class="aviso ruim">' + esc(erros[0]) + '</div>';
   }
 
+  if (jaEram) {
+    h += '<div class="aviso-neutro">Quem já estava com check-in feito hoje não foi ' +
+         'registrado de novo — o código continua o mesmo.</div>';
+  }
+
   criancas.forEach(function (c) {
     h += '<div class="tela-codigo">';
     h += '<div class="cod-nome">' + esc(nomeCurto(c.nome)) + '</div>';
     h += '<div class="cod-sala">' + esc(c.sala) + '</div>';
+    h += '<div class="cod-rot">CÓDIGO</div>';
     h += '<div class="cod-grande">' + esc(c.codigo) + '</div>';
-    h += '<div class="cod-legenda">Este código é fixo — é sempre o mesmo em todo culto</div>';
     h += '</div>';
   });
 
-  h += '<a class="voltar" href="#" id="ok">Entendi</a>';
+  /* o que fazer agora, em destaque: muitos pais ficam parados nesta tela */
+  h += '<div class="prosseguir">';
+  h += '<div class="prosseguir-ico">→</div>';
+  h += '<div class="prosseguir-txt">';
+  h += '<b>Próximo passo: leve a criança até a sala.</b>';
+  h += '<span>Na porta, mostre este código ao voluntário. Ele confere e recebe a criança.</span>';
+  h += '</div>';
+  h += '</div>';
+
+  h += '<button class="btn btn-azul btn-largo" id="ok">Ir para a minha área</button>';
+  h += '<p class="voltar-leg">Na minha área você acompanha a criança e faz o check-out na saída.</p>';
+
   app.innerHTML = h;
   document.getElementById('ok').onclick = function (e) {
     e.preventDefault();
@@ -798,7 +819,7 @@ function progresso(etapa, total) {
 function telaCadastro() {
   var h = '';
 
-  h += cabeca(cad.visitante ? 'Sou visitante' : 'Cadastro', function () {
+  h += cabeca(cad.visitante ? 'Cadastro da família' : 'Meus dados', function () {
     if (cad.etapa === 1) { telaInicio(); return; }
     cad.etapa--;
     telaCadastro();
@@ -808,12 +829,12 @@ function telaCadastro() {
   h += '<div id="msg"></div>';
 
   if (cad.etapa === 1) {
-    h += '<div class="etapa-tit">Quem é você?</div>';
-    h += '<div class="etapa-sub">Assim conseguimos falar com você se a criança precisar.</div>';
+    h += '<div class="etapa-tit">Quem é o responsável?</div>';
+    h += '<div class="etapa-sub">É o adulto que responde pela criança. Assim conseguimos falar com você se ela precisar.</div>';
     h += '<div class="painel-form">';
-    h += '<label for="resp">Nome completo</label>';
+    h += '<label for="resp">Nome completo <span class="campo-nota">(responsável)</span></label>';
     h += '<input id="resp" value="' + esc(cad.responsavel) + '" autocomplete="name">';
-    h += '<label for="tel">Telefone / WhatsApp</label>';
+    h += '<label for="tel">Telefone / WhatsApp <span class="campo-nota">(responsável)</span></label>';
     h += '<input id="tel" type="tel" inputmode="tel" value="' + esc(cad.telefone) +
          '" placeholder="(00) 00000-0000">';
     h += '<label for="par">Parentesco com a criança</label>';
@@ -824,14 +845,17 @@ function telaCadastro() {
 
   else if (cad.etapa === 2) {
     h += '<div class="etapa-tit">Quem são as crianças?</div>';
-    h += '<div class="etapa-sub">Pode cadastrar mais de uma. Cada uma recebe seu próprio código.</div>';
+    h += '<div class="etapa-sub">Este é o cadastro da família — cadastre <b>todas as crianças</b>' +
+         ' que frequentam o Lagoinha Kids. Cada uma recebe seu próprio código.</div>';
 
     cad.criancas.forEach(function (c, i) {
       h += '<div class="painel-form bloco-filho" data-filho="' + i + '">';
       h += '<div class="filho-titulo">Criança ' + (i + 1) + '</div>';
       h += blocoFoto(c.foto, 'f-foto', i, true);
-      h += '<label>Nome completo</label><input class="f-nome" value="' + esc(c.nome) + '">';
-      h += '<label>Data de nascimento</label><input class="f-nasc" type="date" max="' + hojeISO() + '" value="' + esc(c.nascimento) + '">';
+      h += '<label>Nome completo <span class="campo-nota">(da criança)</span></label>' +
+           '<input class="f-nome" value="' + esc(c.nome) + '">';
+      h += '<label>Data de nascimento <span class="campo-nota">(da criança)</span></label>' +
+           '<input class="f-nasc" type="date" max="' + hojeISO() + '" value="' + esc(c.nascimento) + '">';
       h += '<div class="idade-calc"></div>';
       h += blocoSimNao('al' + i, 'Possui alguma alergia?', c.alergia, 'Qual alergia?', c.qualAlergia);
       h += blocoSimNao('re' + i, 'Possui restrição alimentar?', c.restricao, 'Qual restrição?', c.qualRestricao);
@@ -892,6 +916,15 @@ function telaCadastro() {
   else {
     h += '<div class="etapa-tit">Termos e autorizações</div>';
     h += '<div class="etapa-sub">Leia com atenção. A resposta fica registrada no cadastro.</div>';
+
+    /* lanche: primeira informação da página */
+    h += '<div class="aviso-lanche">';
+    h += '<div class="lanche-tit">Sobre o lanche</div>';
+    h += '<p class="lanche-txt">Nas aulas da classe é servido um lanche. Normalmente é uma ' +
+         'rosquinha ou um biscoito, acompanhado de suco ou refrigerante.</p>';
+    h += '<p class="lanche-txt">Se a criança tem <b>restrição alimentar</b> ou alergia, ' +
+         'informe no cadastro dela — a equipe da sala recebe esse aviso.</p>';
+    h += '</div>';
 
     /* imagem por criança */
     cad.criancas.forEach(function (c, i) {

@@ -9,8 +9,8 @@
 (function () {
   'use strict';
 
-  var LADO = 320;      // a foto sai quadrada, 320x320
-  var QUALIDADE = 0.6; // ~8 KB em base64
+  var LADO = 360;      // a foto sai quadrada, 360x360
+  var QUALIDADE = 0.62; // ~10 KB em base64
 
   function podeUsarCamera() {
     return !!(navigator.mediaDevices &&
@@ -157,9 +157,22 @@
         resolve(f);
       };
 
-      // pede a câmera frontal; se não houver, usa a de trás
-      var pedido = { video: { facingMode: 'user', width: { ideal: 720 }, height: { ideal: 720 } }, audio: false };
+      // Câmera TRASEIRA: quem fotografa é o adulto, apontando para a criança.
+      // 'exact' força a traseira; se o aparelho não tiver, cai para 'ideal'
+      // e depois para qualquer câmera disponível.
+      var pedido = {
+        video: { facingMode: { exact: 'environment' },
+                 width: { ideal: 1280 }, height: { ideal: 1280 } },
+        audio: false
+      };
       navigator.mediaDevices.getUserMedia(pedido)
+        .catch(function () {
+          return navigator.mediaDevices.getUserMedia({
+            video: { facingMode: { ideal: 'environment' },
+                     width: { ideal: 1280 }, height: { ideal: 1280 } },
+            audio: false
+          });
+        })
         .catch(function () {
           return navigator.mediaDevices.getUserMedia({ video: true, audio: false });
         })
