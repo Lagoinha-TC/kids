@@ -966,3 +966,14 @@ textarea{min-height:70px;resize:vertical;line-height:1.4}
   background:none;border:0;font-family:inherit;font-size:13.5px;
   font-weight:700;color:var(--cinza);cursor:pointer;
 }
+
+.modal-rot{
+  display:block;font-size:11px;font-weight:800;letter-spacing:.05em;
+  text-transform:uppercase;color:var(--cinza);margin:0 0 6px 2px;
+}
+.modal-input{
+  width:100%;padding:13px;margin-bottom:14px;border:1px solid var(--linha);
+  border-radius:11px;font-family:inherit;font-size:14px;background:#FBFAF9;
+  color:var(--texto);box-sizing:border-box;
+}
+.modal-input:focus{outline:none;border-color:var(--azul);background:#fff}

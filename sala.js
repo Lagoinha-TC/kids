@@ -364,22 +364,7 @@ function pintarSala(r) {
     });
 
     document.querySelectorAll('[data-chegou]').forEach(function (b) {
-      b.onclick = function () {
-        var id = b.getAttribute('data-chegou');
-        if (!confirm('Confirmar que você já atendeu esta criança?')) return;
-        b.disabled = true;
-        b.textContent = 'Registrando…';
-        chamar('fecharChamado', { id: id, observacao: 'Atendido pela equipe' })
-          .then(function (r) {
-            aviso('Atendido em ' + r.minutos + ' min. Registrado.', false);
-            telaSala();
-          })
-          .catch(function (e) {
-            aviso(e.message, true);
-            b.disabled = false;
-            b.textContent = 'Já atendi / chegou';
-          });
-      };
+      b.onclick = function () { abrirFechamento(b.getAttribute('data-chegou'), b); };
     });
 
     document.querySelectorAll('[data-saida]').forEach(function (b) {
@@ -524,6 +509,50 @@ function abrirMotivo(id, botao) {
         });
     };
   });
+}
+
+/* Fechar o chamado registrando o que o responsável respondeu.
+ * A resposta dele vem pelo WhatsApp; o voluntário anota aqui para
+ * ficar no histórico — o sistema não lê a conversa do WhatsApp.
+ */
+function abrirFechamento(id, botao) {
+  var h = '<div class="modal-fundo" id="mFundo"><div class="modal-caixa">';
+  h += '<div class="modal-tit">Registrar o atendimento</div>';
+  h += '<label class="modal-rot">O que o responsável respondeu?</label>';
+  h += '<input class="modal-input" id="mResp" placeholder="Ex.: já estou descendo">';
+  h += '<label class="modal-rot">Observação <span class="opc">opcional</span></label>';
+  h += '<input class="modal-input" id="mObs" placeholder="Ex.: levou ao banheiro e voltou">';
+  h += '<button class="btn-chegou" id="mConfirma">Confirmar atendimento</button>';
+  h += '<button class="modal-cancel" id="mCancela">Cancelar</button>';
+  h += '</div></div>';
+  var d = document.createElement('div');
+  d.innerHTML = h;
+  document.body.appendChild(d.firstChild);
+
+  function fecha() { var f = document.getElementById('mFundo'); if (f) f.remove(); }
+  document.getElementById('mCancela').onclick = fecha;
+  document.getElementById('mFundo').onclick = function (e) {
+    if (e.target.id === 'mFundo') fecha();
+  };
+
+  document.getElementById('mConfirma').onclick = function () {
+    var resp = document.getElementById('mResp').value.trim();
+    var obs = document.getElementById('mObs').value.trim();
+    var junto = [resp, obs].filter(function (x) { return x; }).join(' · ');
+    fecha();
+    botao.disabled = true;
+    botao.textContent = 'Registrando…';
+    chamar('fecharChamado', { id: id, observacao: junto || 'Atendido pela equipe' })
+      .then(function (r) {
+        aviso('Atendido em ' + r.minutos + ' min. Registrado.', false);
+        telaSala();
+      })
+      .catch(function (e) {
+        aviso(e.message, true);
+        botao.disabled = false;
+        botao.textContent = 'Já atendi / chegou';
+      });
+  };
 }
 
 /* Histórico de observações de uma criança, por culto e por quem registrou. */
