@@ -306,7 +306,9 @@ function hojeTxt() {
 }
 
 function horaTxt(d) {
-  return Utilities.formatDate(d || new Date(), Session.getScriptTimeZone(), 'HH:mm');
+  // vazio NÃO é "agora": célula sem data tem de sair vazia
+  if (!(d instanceof Date) || isNaN(d.getTime())) return '';
+  return Utilities.formatDate(d, Session.getScriptTimeZone(), 'HH:mm');
 }
 
 function pad(n, largura) {
@@ -2061,6 +2063,11 @@ function chamarResponsavel(p) {
   var ln = aba.getLastRow();
   var cData = acharColuna(cab, ['data']);
   if (cData >= 0) aba.getRange(ln, cData + 1).setNumberFormat('dd/MM/yyyy');
+  // hora tem de sair como hora, não como data
+  ['chamado em', 'aviso em', 'respondido em'].forEach(function (t) {
+    var c = acharColuna(cab, [t]);
+    if (c >= 0) aba.getRange(ln, c + 1).setNumberFormat('HH:mm');
+  });
 
   return { ok: true, linha: ln, hora: horaTxt(agora), motivo: String(p.motivo || 'Outro') };
 }
@@ -2108,9 +2115,22 @@ function avisarEstouIndo(p) {
   var cResp = acharColuna(cab, ['resposta do responsavel', 'resposta']);
   var cSit = acharColuna(cab, ['situacao']);
 
+  var cRespondeu = acharColuna(cab, ['respondido em']);
+
   if (cAviso >= 0) aba.getRange(aberto.linha, cAviso + 1).setValue('Sim');
-  if (cHora >= 0) aba.getRange(aberto.linha, cHora + 1).setValue(agora);
-  if (cResp >= 0 && p.resposta) aba.getRange(aberto.linha, cResp + 1).setValue(String(p.resposta));
+  if (cHora >= 0) {
+    var celH = aba.getRange(aberto.linha, cHora + 1);
+    celH.setValue(agora);
+    celH.setNumberFormat('HH:mm');
+  }
+  if (cResp >= 0 && p.resposta) {
+    aba.getRange(aberto.linha, cResp + 1).setValue(String(p.resposta));
+  }
+  if (cRespondeu >= 0) {
+    var celR = aba.getRange(aberto.linha, cRespondeu + 1);
+    celR.setValue(agora);
+    celR.setNumberFormat('HH:mm');
+  }
   if (cSit >= 0) aba.getRange(aberto.linha, cSit + 1).setValue('A caminho');
 
   var minutos = 0;
@@ -2196,7 +2216,7 @@ function lerChamados(p) {
       chamadoPor: String(linha[cQuem] || '').trim(),
       chamadoEm: cEm >= 0 ? horaTxt(linha[cEm]) : '',
       paiAvisou: String(linha[cAviso] || '').trim(),
-      avisoEm: cHoraAviso >= 0 ? horaTxt(linha[cHoraAviso]) : '',
+      avisoEm: cHoraAviso >= 0 ? horaTxt(linha[cHoraAviso]) : '',   // vazio se o pai não avisou
       resposta: String(linha[cResp] || '').trim(),
       situacao: String(linha[cSit] || '').trim(),
       minutos: cMin >= 0 ? linha[cMin] : ''
