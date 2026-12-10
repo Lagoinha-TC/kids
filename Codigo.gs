@@ -24,7 +24,7 @@ var CAB_CRIANCAS = [
   'ID', 'Nome completo da criança', 'Nascimento', 'Idade', 'Sexo', 'Sala',
   'Responsável', 'Telefone / WhatsApp', 'Necessidade / alergia',
   'Autorizados a buscar', 'Mãe', 'Pai', 'Apelido', 'Bairro',
-  'Cadastrado em', 'Ativo'
+  'Cadastrado em', 'Ativo', 'Uso de imagem'
 ];
 
 var CAB_CHECKINS = [
@@ -72,6 +72,7 @@ function preparar() {
   garantirColuna(ABA_CHECKINS, 'WhatsApp do dia');
   garantirAba(ABA_PRESENCAS, CAB_PRESENCAS);
   garantirAba(ABA_AULAS, CAB_AULAS);
+  garantirColuna(ABA_CRIANCAS, 'Uso de imagem');
   garantirColuna(ABA_PRESENCAS, 'Voluntários na aula');
   garantirAba(ABA_EQUIPE, CAB_EQUIPE);
 
@@ -617,6 +618,11 @@ function cadastrar(p) {
     var idade = idadeEm(nasc, new Date());
     if (idade === null) throw new Error('Data de nascimento inválida para ' + nome + '.');
 
+    var imagem = String(f.imagem || '').trim();
+    if (!imagem) {
+      throw new Error('Informe se autoriza o uso da imagem de ' + nome + '.');
+    }
+
     var id = 'K' + pad(proximo++, 4);
     var sala = salaDaIdade(idade);
 
@@ -646,6 +652,7 @@ function cadastrar(p) {
     poe(['bairro'], String(f.bairro || ''));
     poe(['cadastrado'], new Date());
     poe(['ativo'], 'Sim');
+    poe(['uso de imagem', 'imagem'], String(f.imagem || ''));
 
     aba.appendRow(linha);
     criados.push({ id: id, nome: nome, sala: sala, idade: idade });

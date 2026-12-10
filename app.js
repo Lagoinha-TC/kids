@@ -330,13 +330,17 @@ function addFilho() {
     '<label for="nasc' + n + '">Data de nascimento</label>' +
     '<input id="nasc' + n + '" type="date" max="' + hojeISO() + '">' +
     '<div class="idade-calc" id="idade' + n + '"></div>' +
-    '<label for="sexo' + n + '">Sexo</label>' +
-    '<select id="sexo' + n + '"><option value="">selecione...</option>' +
-    '<option>Feminino</option><option>Masculino</option></select>' +
     '<label for="nec' + n + '">Alergia, necessidade especial ou cuidado</label>' +
-    '<textarea id="nec' + n + '" rows="2" placeholder="Ex.: alergia a amendoim, usa bombinha, autismo nível 1"></textarea>' +
-    '<label for="aut' + n + '">Outra pessoa autorizada a buscar</label>' +
-    '<input id="aut' + n + '" placeholder="Nome de quem pode retirar além de você">';
+    '<textarea id="nec' + n + '" rows="2" placeholder="Ex.: alergia a amendoim, usa bombinha, autismo nível 1 (opcional)"></textarea>' +
+    '<div class="bloco-imagem">' +
+    '<div class="img-tit">Autorização para uso de imagem <span class="obrig">obrigatório</span></div>' +
+    '<p class="img-txt">Durante as atividades do Ministério Kids fazemos fotos e vídeos para registrar e divulgar o que acontece na igreja. As imagens são usadas apenas nas redes sociais e no material institucional da Igreja Batista da Lagoinha em Três Corações, sem fins comerciais e respeitando a integridade da criança.</p>' +
+    '<label class="img-pergunta">Autoriza o uso da imagem d' + "'" + ' criança?</label>' +
+    '<div class="img-opcoes">' +
+    '<label class="opt"><input type="radio" name="img' + n + '" value="Sim" required> Sim, autorizo</label>' +
+    '<label class="opt"><input type="radio" name="img' + n + '" value="Não"> Não autorizo</label>' +
+    '</div>' +
+    '</div>';
 
   document.getElementById('filhos').appendChild(div);
 
@@ -389,12 +393,19 @@ function salvarCadastro() {
     if (!nome) { erro = 'Toda criança precisa de nome completo.'; return; }
     if (!nasc) { erro = 'Falta a data de nascimento de ' + nome + '.'; return; }
 
+    var escolha = document.querySelector('input[name="img' + n + '"]:checked');
+    if (!escolha) {
+      erro = 'Escolha se autoriza o uso da imagem de ' + nome + '.';
+      return;
+    }
+
     filhos.push({
       nome: nome,
       nascimento: nasc,
-      sexo: document.getElementById('sexo' + n).value,
+      sexo: '',
       necessidade: document.getElementById('nec' + n).value.trim(),
-      autorizados: document.getElementById('aut' + n).value.trim(),
+      autorizados: '',
+      imagem: escolha.value,
       responsavel: resp,
       telefone: tel
     });

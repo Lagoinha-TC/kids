@@ -380,6 +380,37 @@ textarea{min-height:70px;resize:vertical;line-height:1.4}
 /* seta na lista de nomes */
 .nome-seta{font-size:19px;color:var(--cinza-claro);flex-shrink:0;line-height:1}
 
+
+/* ---------- autorização de imagem ---------- */
+.bloco-imagem{
+  margin-top:16px;padding:14px;background:#fff;
+  border:1px solid var(--linha);border-radius:11px;
+}
+.img-tit{
+  font-size:11px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;
+  color:var(--texto);margin-bottom:8px;
+}
+.img-txt{
+  font-size:12px;color:var(--cinza);line-height:1.5;margin-bottom:12px;
+}
+.img-pergunta{
+  display:block;font-size:12.5px;font-weight:700;color:var(--texto);
+  margin:0 0 9px;text-transform:none;letter-spacing:0;
+}
+.img-opcoes{display:flex;flex-direction:column;gap:8px}
+.opt{
+  display:flex;align-items:center;gap:10px;
+  font-size:13.5px;font-weight:600;color:var(--texto);
+  text-transform:none;letter-spacing:0;margin:0;
+  background:#FBFAF9;border:1px solid var(--linha);border-radius:9px;
+  padding:11px 13px;cursor:pointer;
+}
+.opt:has(input:checked){background:#EEF1FC;border-color:var(--azul)}
+.opt input[type=radio]{
+  width:auto;margin:0;padding:0;accent-color:var(--azul);flex-shrink:0;
+  transform:scale(1.15);
+}
+
 /* ---------- celular ---------- */
 @media(max-width:640px){
   .topo{padding:9px 0}

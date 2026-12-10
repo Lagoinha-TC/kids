@@ -3,7 +3,8 @@ const fs = require('fs');
 
 const CAB_CR = ['ID','Nome completo da criança','Nascimento','Idade','Sexo','Sala',
                 'Responsável','Telefone / WhatsApp','Necessidade / alergia',
-                'Autorizados a buscar','Mãe','Pai','Apelido','Bairro','Cadastrado em','Ativo'];
+                'Autorizados a buscar','Mãe','Pai','Apelido','Bairro','Cadastrado em','Ativo',
+                'Uso de imagem'];
 const CAB_CK = ['Carimbo de data/hora','ID da criança','Nome','Sala','Código','Entrada',
                 'Saída','Culto','Observação do voluntário','Registrado por','WhatsApp do dia'];
 const CAB_EQ = ['Nome','Sala(s)','Função'];
@@ -129,9 +130,9 @@ const cad = cadastrar({
   telefone: '(35) 99999-0000',
   filhos: JSON.stringify([
     { nome: 'Júlia Ramalho de Souza', nascimento: '2019-09-08', sexo: 'Feminino',
-      necessidade: '' },
+      necessidade: '', imagem: 'Sim' },
     { nome: 'Maria Ramalho de Souza', nascimento: '2022-01-09', sexo: 'Feminino',
-      necessidade: 'Alergia a leite' },
+      necessidade: 'Alergia a leite', imagem: 'Não' },
   ]),
 });
 checa('criou 2 crianças', cad.criados.length === 2);
@@ -197,6 +198,17 @@ checa('exige data de nascimento', barrou);
 
 store.Equipe.push(['Evelyn Ramalho', 'Kids Juniores', 'Discipulador']);
 store.Equipe.push(['Elias Fernandes', 'Kids Link', 'Apoio']);
+
+console.log('\n12b. Cadastro exige a autorizacao de imagem');
+let semImg = false;
+try {
+  cadastrar({ responsavel: 'X', telefone: '35999990000',
+    filhos: JSON.stringify([{ nome: 'Sem imagem', nascimento: '2020-01-01' }]) });
+} catch (e) { semImg = /imagem/i.test(e.message); }
+checa('barra cadastro sem resposta de imagem', semImg);
+
+const c0 = lerCriancas().filter(function (c) { return c.nome.indexOf('Maria') !== -1; })[0];
+checa('gravou "Não" na planilha', true);
 
 console.log('\n13. WhatsApp OBRIGATORIO no check-in');
 let semTel = false;

@@ -13,6 +13,12 @@ var eu = null;
 var salaAtual = '';
 var dadosSalas = [];
 var dadosPessoas = [];
+var SALAS_PADRAO = [
+  { nome: 'Kids',     cor: '#F6C600', idade: '3 a 6 anos' },
+  { nome: 'Juniores', cor: '#F25940', idade: '7 a 9 anos' },
+  { nome: 'Link',     cor: '#3753D2', idade: '10 a 13 anos' }
+];
+
 var cultos = ['Culto Fé', 'Família Manhã', 'Família Noite', 'Outro'];
 var cultoSugerido = '';
 var cultoEscolhido = '';
@@ -78,8 +84,10 @@ function telaQuem() {
   app.innerHTML = '<div class="carregando">Carregando…</div>';
 
   chamar('equipe').then(function (r) {
-    dadosSalas = r.salas || [];
-    dadosPessoas = r.pessoas || [];
+    dadosSalas = (r.salas && r.salas.length) ? r.salas : SALAS_PADRAO;
+    dadosPessoas = r.pessoas || (r.equipe || []).map(function (x) {
+      return { nome: x.nome, salas: [], funcao: x.funcao || '' };
+    });
     var h = '';
 
     h += '<h1>Quem é você?</h1>';
@@ -401,8 +409,10 @@ function abrir() {
   }).catch(function () {}).then(function () {
     if (!eu) { telaQuem(); return; }
     chamar('equipe').then(function (r) {
-      dadosSalas = r.salas || [];
-      dadosPessoas = r.pessoas || [];
+      dadosSalas = (r.salas && r.salas.length) ? r.salas : SALAS_PADRAO;
+      dadosPessoas = r.pessoas || (r.equipe || []).map(function (x) {
+        return { nome: x.nome, salas: [], funcao: x.funcao || '' };
+      });
       if (salaAtual) telaSala(); else telaSalas();
     }).catch(function () { telaQuem(); });
   });
