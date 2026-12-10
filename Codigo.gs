@@ -1698,11 +1698,12 @@ function fazerCheckout(p) {
 
   var agora = new Date();
   var achou = false;
+  var jaSaiu = false;
   for (var i = dados.length - 1; i >= 1; i--) {
     var ent = dados[i][cEnt];
     if (!(ent instanceof Date) || !mesmoDia(ent, agora)) continue;
     if (String(dados[i][cId] || '').trim() !== id) continue;
-    if (dados[i][cSai] instanceof Date) continue;      // já saiu
+    if (dados[i][cSai] instanceof Date) { jaSaiu = true; continue; }  // já saiu
 
     // Tudo dentro da trava e revalidando a linha: entre o laço de leitura
     // e a escrita, outra execução pode ter registrado a saída.
@@ -1729,7 +1730,11 @@ function fazerCheckout(p) {
     break;
   }
 
-  if (!achou) throw new Error('Esta criança não está com check-in aberto hoje.');
+  if (!achou) {
+    throw new Error(jaSaiu
+      ? 'Esta criança já teve a saída registrada.'
+      : 'Esta criança não está com check-in aberto hoje.');
+  }
 
   atualizarPresencas();
   return { ok: true, hora: horaTxt(agora) };
