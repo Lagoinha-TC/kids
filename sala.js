@@ -272,6 +272,11 @@ function pintarSala(r) {
         h += '<button class="btn-mini" data-salvar-obs="' + esc(c.id) + '">Salvar observação</button>';
         h += '</div>';
 
+        // ---- histórico de observações (cultos anteriores) ----
+        h += '<button class="link-historico" data-hist="' + esc(c.id) + '">' +
+             'Ver histórico de observações</button>';
+        h += '<div class="hist-box" id="hist-' + esc(c.id) + '" style="display:none"></div>';
+
         if (!c.saida) {
           h += '<button class="btn-saida" data-saida="' + esc(c.id) + '">Registrar saída</button>';
         }
@@ -302,6 +307,27 @@ function pintarSala(r) {
             b.disabled = false;
             b.textContent = 'Salvar observação';
           });
+      };
+    });
+
+    document.querySelectorAll('[data-hist]').forEach(function (b) {
+      b.onclick = function () {
+        var id = b.getAttribute('data-hist');
+        var caixa = document.getElementById('hist-' + id);
+        if (!caixa) return;
+        if (caixa.style.display === 'block') {
+          caixa.style.display = 'none';
+          b.textContent = 'Ver histórico de observações';
+          return;
+        }
+        caixa.style.display = 'block';
+        caixa.innerHTML = '<div class="hist-carregando">Carregando…</div>';
+        b.textContent = 'Esconder histórico';
+        chamar('historico', { id: id }).then(function (r) {
+          caixa.innerHTML = montarHistorico(r.observacoes || []);
+        }).catch(function (e) {
+          caixa.innerHTML = '<div class="hist-vazio">' + esc(e.message) + '</div>';
+        });
       };
     });
 
@@ -399,6 +425,28 @@ function montarBlocoAula(r) {
       };
     });
   };
+}
+
+/* Histórico de observações de uma criança, por culto e por quem registrou. */
+function montarHistorico(lista) {
+  if (!lista.length) {
+    return '<div class="hist-vazio">Nenhuma observação anterior registrada.</div>';
+  }
+  var h = '<div class="hist-lista">';
+  lista.forEach(function (o) {
+    h += '<div class="hist-item">';
+    h += '<div class="hist-topo">';
+    h += '<span class="hist-data">' + esc(o.data || '') + '</span>';
+    if (o.culto) h += '<span class="hist-culto">' + esc(o.culto) + '</span>';
+    h += '</div>';
+    h += '<div class="hist-texto">' + esc(o.observacao || '') + '</div>';
+    if (o.registradoPor) {
+      h += '<div class="hist-quem">por ' + esc(o.registradoPor) + '</div>';
+    }
+    h += '</div>';
+  });
+  h += '</div>';
+  return h;
 }
 
 function mensagemPai(c) {

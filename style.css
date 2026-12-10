@@ -761,3 +761,43 @@ textarea{min-height:70px;resize:vertical;line-height:1.4}
 .foto-dica{
   font-size:11px;color:var(--cinza);line-height:1.4;margin-top:6px;
 }
+
+/* ==========================================================
+   HISTÓRICO DE OBSERVAÇÕES
+   Cada culto vira um item, com data, culto e quem registrou.
+   ========================================================== */
+.link-historico{
+  display:block;width:100%;background:none;border:0;font-family:inherit;
+  font-size:12px;font-weight:700;color:var(--azul);text-align:left;
+  text-decoration:underline;cursor:pointer;padding:2px 0 0;
+}
+.hist-box{margin-top:10px}
+.hist-carregando{
+  font-size:12px;color:var(--cinza);padding:8px 0;
+}
+.hist-vazio{
+  font-size:12.5px;color:var(--cinza);line-height:1.45;
+  background:#FBFAF9;border:1px solid var(--linha);border-radius:10px;
+  padding:11px 13px;
+}
+.hist-lista{display:flex;flex-direction:column;gap:8px}
+.hist-item{
+  background:#FBFAF9;border:1px solid var(--linha);border-left:3px solid var(--azul);
+  border-radius:9px;padding:10px 12px;
+}
+.hist-topo{display:flex;align-items:center;gap:8px;margin-bottom:5px;flex-wrap:wrap}
+.hist-data{
+  font-size:11px;font-weight:800;color:var(--texto);
+  letter-spacing:.02em;
+}
+.hist-culto{
+  font-size:9.5px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;
+  background:#EEF1FC;color:var(--azul);padding:2px 7px;border-radius:99px;
+}
+.hist-texto{
+  font-size:12.5px;line-height:1.5;color:var(--texto);
+  white-space:pre-wrap;word-break:break-word;
+}
+.hist-quem{
+  font-size:11px;color:var(--cinza);margin-top:5px;font-weight:600;
+}

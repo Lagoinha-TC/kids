@@ -1864,16 +1864,35 @@ function registrarHistoricoObservacao(idCrianca, texto, quem, linhaCheckin) {
 
   var nome = crianca ? crianca.nome : '';
   var agora = new Date();
+  var quemTxt = String(quem || '').trim();
+
+  // se já existe observação desta criança neste culto hoje, atualiza em vez de duplicar
+  if (aba.getLastRow() > 1) {
+    var d = aba.getDataRange().getValues();
+    var cab2 = d[0];
+    var cData2 = acharColuna(cab2, ['data']);
+    var cCulto2 = acharColuna(cab2, ['culto']);
+    var cId2 = acharColuna(cab2, ['id da crianca']);
+    var cObs2 = acharColuna(cab2, ['observacao']);
+    var cQuem2 = acharColuna(cab2, ['registrado por']);
+    var cReg2 = acharColuna(cab2, ['registrado em']);
+
+    for (var k = d.length - 1; k >= 1; k--) {
+      var dd = d[k][cData2];
+      if (!(dd instanceof Date) || !mesmoDia(dd, agora)) continue;
+      if (String(d[k][cId2] || '').trim() !== idCrianca) continue;
+      if (String(d[k][cCulto2] || '').trim() !== culto) continue;
+
+      aba.getRange(k + 1, cObs2 + 1).setValue(texto);
+      if (cQuem2 >= 0) aba.getRange(k + 1, cQuem2 + 1).setValue(quemTxt);
+      if (cReg2 >= 0) aba.getRange(k + 1, cReg2 + 1).setValue(agora);
+      return;
+    }
+  }
 
   aba.appendRow([
-    agora,
-    culto,
-    sala || (crianca ? crianca.sala : ''),
-    idCrianca,
-    nome,
-    texto,
-    String(quem || '').trim(),
-    agora
+    agora, culto, sala || (crianca ? crianca.sala : ''),
+    idCrianca, nome, texto, quemTxt, agora
   ]);
 }
 
