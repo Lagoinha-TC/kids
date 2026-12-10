@@ -104,8 +104,11 @@ function rotear(acao, p) {
  * PLANILHA
  * ========================================================== */
 function planilha() {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
-  return ss || SpreadsheetApp.openById(ID_PLANILHA);
+  // Usa SEMPRE a planilha do Kids pelo ID.
+  // Nao usar getActiveSpreadsheet(): ele devolve a planilha vinculada ao
+  // projeto, que pode ser outra (uma em branco), e o motor le em silencio
+  // uma base vazia.
+  return SpreadsheetApp.openById(ID_PLANILHA);
 }
 
 function garantirAba(nome, cabecalho) {
