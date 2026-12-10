@@ -196,6 +196,16 @@ function telaFamilia(idFamilia, codigo, primeiraVez) {
 }
 
 /* O rosto é o centro do bloco de retirada. */
+/* Mesma regra do motor: o que falta para liberar o check-in. */
+function textoPendencia(falta, nome) {
+  var n = nome || 'esta criança';
+  if (falta.indexOf('foto') >= 0) {
+    return 'Falta a foto do rosto de ' + n + '. Sem ela não dá para fazer o check-in.';
+  }
+  if (falta.indexOf('nascimento') >= 0) return 'Falta a data de nascimento de ' + n + '.';
+  return 'O cadastro está incompleto.';
+}
+
 function cartaoRosto(c) {
   var h = '<div class="rosto-grande trocavel-rosto" data-foto="' + esc(c.id) + '">';
   if (c.foto) {
@@ -316,6 +326,16 @@ function pintarFamilia(r, primeiraVez) {
 
         // ---- chamado do voluntário ----
         if (c.chamado) h += painelChamado(c);
+      } else if (c.falta && c.falta.length) {
+        h += '<div class="pendente">';
+        h += '<div class="pendente-ico">!</div>';
+        h += '<div class="pendente-txt">' + esc(textoPendencia(c.falta, nomeCurto(c.nome))) + '</div>';
+        h += '</div>';
+        if (c.falta.indexOf('foto') >= 0) {
+          h += '<button class="btn-resolver" data-resolver="' + esc(c.id) + '">' +
+               'Enviar foto do rosto agora</button>';
+        }
+        h += '<div class="pendente-leg">Assim que enviar, o check-in libera.</div>';
       } else {
         h += '<label class="check-linha">' +
              '<input type="checkbox" data-sel="' + esc(c.id) + '"' +
@@ -366,6 +386,14 @@ function pintarFamilia(r, primeiraVez) {
     document.querySelectorAll('[data-editar]').forEach(function (b) {
       b.onclick = function () { telaCrianca(b.getAttribute('data-editar')); };
     });
+    document.querySelectorAll('[data-resolver]').forEach(function (b) {
+      b.onclick = function () {
+        escolherFoto(b.getAttribute('data-resolver'), function () {
+          telaFamilia(idFamilia, codigo, false);
+        });
+      };
+    });
+
     document.querySelectorAll('[data-indo]').forEach(function (b) {
       b.onclick = function () {
         var id = b.getAttribute('data-indo');

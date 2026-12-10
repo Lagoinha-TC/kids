@@ -1381,6 +1381,14 @@ function abrirCheckin(params) {
     }
   }
 
+  var falta = pendenciasDoCadastro(crianca, params._fotos);
+  if (falta.length) {
+    var err = new Error(textoPendencia(falta, crianca.nome));
+    err.falta = falta;
+    err.id = crianca.id;
+    throw err;
+  }
+
   var codigoDia = codigoDoDia(new Date());
 
   var idadeCulto = crianca.nascimento ? idadeEm(crianca.nascimento, new Date()) : crianca.idade;
@@ -1433,6 +1441,29 @@ function abrirCheckin(params) {
   };
 }
 
+/* O que falta no cadastro para a criança poder entrar na sala.
+ * Hoje: foto do rosto. É o que permite reconhecer a criança na porta.
+ */
+function pendenciasDoCadastro(crianca, fotos) {
+  var falta = [];
+  // o mapa pode vir pronto (check-in em lote) para não ler a aba N vezes
+  var temFoto = fotos ? !!fotos[crianca.id] : !!lerFotoRapido(crianca.id);
+  if (!temFoto) falta.push('foto');
+  if (!crianca.nascimento) falta.push('nascimento');
+  return falta;
+}
+
+function textoPendencia(falta, nome) {
+  var n = nome || 'esta criança';
+  if (falta.indexOf('foto') >= 0) {
+    return 'Falta a foto do rosto de ' + n + '. Sem ela não é possível fazer o check-in.';
+  }
+  if (falta.indexOf('nascimento') >= 0) {
+    return 'Falta a data de nascimento de ' + n + '.';
+  }
+  return 'O cadastro está incompleto.';
+}
+
 function fazerCheckin(p) {
   var r = abrirCheckin(p);
   atualizarPresencas();
@@ -1449,11 +1480,12 @@ function checkinVarias(p) {
   var tel = soDigitos(p.telefone);
   if (tel.length < 10) throw new Error('Informe o seu WhatsApp para fazer o check-in.');
 
+  var fotos = mapaFotos();      // uma leitura para o lote inteiro
   var out = [];
   var erros = [];
   ids.forEach(function (id) {
     try {
-      out.push(abrirCheckin({ id: id, telefone: tel, culto: p.culto }));
+      out.push(abrirCheckin({ id: id, telefone: tel, culto: p.culto, _fotos: fotos }));
     } catch (e) {
       erros.push(e.message);
     }
@@ -1689,6 +1721,7 @@ function comStatusDoDia(crianca) {
     necessidade: crianca.necessidadeTexto,
     imagem: crianca.imagem,
     foto: !!lerFotoRapido(crianca.id),
+    falta: pendenciasDoCadastro(crianca),
     presente: !!meu,
     entrada: meu ? meu.entrada : '',
     saida: meu ? meu.saida : '',
