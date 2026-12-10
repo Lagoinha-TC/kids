@@ -209,19 +209,19 @@ function pintarFamilia(r, primeiraVez) {
       h += '<div class="cartao ' + classe + '">';
 
       h += '<div class="cartao-topo">';
-      h += '<div class="rosto-box">';
+      h += '<div class="rosto-box trocavel" data-foto="' + esc(c.id) + '">';
       if (c.foto) {
         h += '<img class="rosto" src="data:image/jpeg;base64,' + esc(c.foto) + '" alt="">';
       } else {
-        h += '<div class="rosto vazio-rosto">?</div>';
+        h += '<div class="rosto vazio-rosto"></div>';
+        h += '<div class="rosto-vazio-txt">foto</div>';
       }
       h += '</div>';
       h += '<div class="cartao-dados">';
       h += '<div class="cartao-nome">' + esc(c.nome) + '</div>';
       h += '<div class="sala-info">' + esc(c.sala) +
            (c.idade !== null && c.idade !== undefined ? ' · ' + c.idade + ' anos' : '') + '</div>';
-      h += '<button class="link-mini" data-foto="' + esc(c.id) + '">' +
-           (c.foto ? 'Trocar foto do rosto' : 'Adicionar foto do rosto') + '</button>';
+      h += '<div class="foto-dica">' + (c.foto ? 'Toque na foto para trocar' : 'Toque no espaço para pôr a foto') + '</div>';
       h += '</div>';
       h += '</div>';
 
@@ -601,6 +601,7 @@ function novaCrianca() {
     necessidade: 'Não', qualNecessidade: '',
     orientacao: '',
     imagem: '',
+    foto: '',
     autorizados: []
   });
 }
@@ -650,6 +651,7 @@ function telaCadastro() {
     cad.criancas.forEach(function (c, i) {
       h += '<div class="painel-form bloco-filho" data-filho="' + i + '">';
       h += '<div class="filho-titulo">Criança ' + (i + 1) + '</div>';
+      h += blocoFoto(c.foto, 'f-foto', i);
       h += '<label>Nome completo</label><input class="f-nome" value="' + esc(c.nome) + '">';
       h += '<label>Data de nascimento</label><input class="f-nasc" type="date" max="' + hojeISO() + '" value="' + esc(c.nascimento) + '">';
       h += '<div class="idade-calc"></div>';
@@ -666,6 +668,15 @@ function telaCadastro() {
 
     h += '<button class="btn btn-claro btn-largo" id="add">+ Adicionar outra criança</button>';
     h += '<div class="acoes-form"><button class="btn btn-azul" id="prox">Continuar</button></div>';
+
+    setTimeout(function () {
+      cad.criancas.forEach(function (c, i) {
+        ligarFoto(i, function (dataUrl) {
+          c.foto = dataUrl;
+          telaCadastro();
+        });
+      });
+    }, 0);
   }
 
   else if (cad.etapa === 3) {
@@ -912,18 +923,78 @@ function finalizarCadastro() {
     guardar(CHAVE_TEL, cad.telefone);
     guardar(CHAVE_FAM, r.familia);
 
-    var ids = r.criados.map(function (c) { return c.id; }).join(',');
-    return chamar('checkinVarias', {
-      ids: ids, telefone: cad.telefone,
-      culto: cultoEscolhido || cultoSugerido
-    }).then(function (res) {
-      telaCodigos(res.criancas, res.erros);
+    // sobe as fotos que o responsável escolheu no cadastro
+    var envios = [];
+    r.criados.forEach(function (criado, idx) {
+      var doForm = cad.criancas[idx];
+      if (doForm && doForm.foto && criado.id) {
+        envios.push(postar('foto', { id: criado.id, foto: doForm.foto }).catch(function () {}));
+      }
     });
+    if (envios.length) {
+      b.textContent = 'Salvando a foto…';
+      return Promise.all(envios).then(function () { return depoisDasFotos(r); });
+    }
+    return depoisDasFotos(r);
+
+    function depoisDasFotos(r) {
+      var ids = r.criados.map(function (c) { return c.id; }).join(',');
+      return chamar('checkinVarias', {
+        ids: ids, telefone: cad.telefone,
+        culto: cultoEscolhido || cultoSugerido
+      }).then(function (res) {
+        telaCodigos(res.criancas, res.erros);
+      });
+    }
   }).catch(function (e) {
     aviso(e.message, true);
     b.disabled = false;
     b.textContent = 'Finalizar cadastro e fazer check-in';
   });
+}
+
+
+/* ==========================================================
+   ESPAÇO DE UPLOAD DA FOTO
+   Caixa grande, com o rosto já visível. No celular abre a câmera.
+   ========================================================== */
+function blocoFoto(dataUrl, classe, indice) {
+  var h = '<div class="foto-campo ' + classe + '" data-foto-idx="' + indice + '">';
+  if (dataUrl) {
+    h += '<img class="foto-prev" src="' + dataUrl + '" alt="">';
+    h += '<div class="foto-txt">Toque para trocar a foto</div>';
+  } else {
+    h += '<div class="foto-prev foto-vazia">';
+    h += '<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">';
+    h += '<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>';
+    h += '<circle cx="12" cy="13" r="4"/></svg>';
+    h += '</div>';
+    h += '<div class="foto-txt">Tirar ou escolher a foto do rosto</div>';
+  }
+  h += '<div class="foto-leg">Ajuda o voluntário a reconhecer a criança</div>';
+  h += '</div>';
+  return h;
+}
+
+function ligarFoto(indice, aoMudar) {
+  var caixa = document.querySelector('.foto-campo[data-foto-idx="' + indice + '"]');
+  if (!caixa) return;
+  caixa.onclick = function () {
+    var inp = document.createElement('input');
+    inp.type = 'file';
+    inp.accept = 'image/*';
+    inp.setAttribute('capture', 'user');
+    inp.onchange = function () {
+      var f = inp.files && inp.files[0];
+      if (!f) return;
+      comprimirFoto(f, 240, 0.55).then(function (dataUrl) {
+        if (aoMudar) aoMudar(dataUrl);
+      }).catch(function (e) {
+        aviso(e.message, true);
+      });
+    };
+    inp.click();
+  };
 }
 
 /* ==========================================================

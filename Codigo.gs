@@ -31,8 +31,14 @@ var ABA_EQUIPE     = 'Equipe';
 var ABA_PRESENCAS  = 'Presencas';
 var ABA_AULAS      = 'Aulas';
 var ABA_FOTOS      = 'Fotos';
+var ABA_SALAS      = 'Salas';
+var ABA_CULTOS     = 'Cultos';
 
 var CAB_FOTOS = ['ID da criança', 'Foto', 'Atualizado em'];
+
+var CAB_SALAS = ['Sala', 'Idade mínima', 'Idade máxima', 'Faixa etária', 'Cor'];
+
+var CAB_CULTOS = ['Culto', 'Dias', 'Das', 'Até'];
 
 var CAB_FAMILIAS = [
   'ID', 'Responsável', 'Telefone', 'E-mail', 'Parentesco',
@@ -99,6 +105,8 @@ function preparar() {
   garantirAba(ABA_PRESENCAS, CAB_PRESENCAS);
   garantirAba(ABA_AULAS, CAB_AULAS);
   garantirAba(ABA_FOTOS, CAB_FOTOS);
+  garantirAba(ABA_SALAS, CAB_SALAS);
+  garantirAba(ABA_CULTOS, CAB_CULTOS);
 
   // colunas que chegaram depois
   garantirColuna(ABA_CRIANCAS, 'Código');
@@ -166,7 +174,7 @@ function rotear(acao, p) {
   switch (acao) {
     /* base */
     case 'salas':     return { salas: listaDeSalas() };
-    case 'cultos':    return { cultos: CULTOS, sugerido: cultoSugerido() };
+    case 'cultos':    return { cultos: cultosAtuais(), sugerido: cultoSugerido() };
     case 'equipe':    return lerEquipe();
 
     /* família */
@@ -294,11 +302,12 @@ function idadeEm(nascimento, ref) {
 
 function salaDaIdade(idade) {
   if (idade === null || idade === undefined) return '';
-  for (var i = 0; i < SALAS.length; i++) {
-    if (idade >= SALAS[i].min && idade <= SALAS[i].max) return SALAS[i].nome;
+  var salas = salasAtuais();
+  for (var i = 0; i < salas.length; i++) {
+    if (idade >= salas[i].min && idade <= salas[i].max) return salas[i].nome;
   }
-  if (idade < SALAS[0].min) return 'Abaixo de 3 anos';
-  return 'Acima de 13 anos';
+  if (idade < salas[0].min) return 'Abaixo de ' + salas[0].min + ' anos';
+  return 'Acima de ' + salas[salas.length - 1].max + ' anos';
 }
 
 function turmaValida(i) {
@@ -306,13 +315,66 @@ function turmaValida(i) {
   return i >= SALAS[0].min && i <= SALAS[SALAS.length - 1].max;
 }
 
+/* As salas são editadas na aba Salas: mudar nome, faixa ou cor
+ * aqui muda o site sem tocar em código.
+ */
+function salasAtuais() {
+  var aba = planilha().getSheetByName(ABA_SALAS);
+  if (!aba || aba.getLastRow() < 2) return SALAS;
+
+  var d = aba.getDataRange().getValues();
+  var cab = d[0];
+  var cNome = acharColuna(cab, ['sala', 'nome']);
+  var cMin  = acharColuna(cab, ['idade minima', 'min']);
+  var cMax  = acharColuna(cab, ['idade maxima', 'max']);
+  var cFai  = acharColuna(cab, ['faixa etaria', 'faixa']);
+  var cCor  = acharColuna(cab, ['cor']);
+
+  var out = [];
+  for (var i = 1; i < d.length; i++) {
+    var nome = cNome >= 0 ? String(d[i][cNome] || '').trim() : '';
+    if (!nome) continue;
+    var min = parseInt(d[i][cMin], 10);
+    var max = parseInt(d[i][cMax], 10);
+    if (isNaN(min) || isNaN(max)) continue;
+    out.push({
+      nome: nome, min: min, max: max,
+      cor: cCor >= 0 ? String(d[i][cCor] || '#3753D2').trim() : '#3753D2',
+      idade: cFai >= 0 ? String(d[i][cFai] || '').trim() : (min + ' a ' + max + ' anos')
+    });
+  }
+  return out.length ? out : SALAS;
+}
+
 function listaDeSalas() {
-  return SALAS.map(function (s) { return { nome: s.nome, cor: s.cor, idade: s.idade }; });
+  return salasAtuais().map(function (s) {
+    return { nome: s.nome, cor: s.cor, idade: s.idade, min: s.min, max: s.max };
+  });
 }
 
 function salasAtivas(salas) {
-  return SALAS.map(function (s) { return s.nome; })
+  return salasAtuais().map(function (s) { return s.nome; })
     .filter(function (n) { return salas.indexOf(n) !== -1; });
+}
+
+/* Cultos vêm da aba Cultos (Culto + dias da semana).
+ * A data e a hora decidem qual é o sugerido.
+ */
+function cultosAtuais() {
+  var aba = planilha().getSheetByName(ABA_CULTOS);
+  var padrao = ['Culto Fé', 'Família Manhã', 'Família Noite', 'Outro'];
+  if (!aba || aba.getLastRow() < 2) return padrao;
+
+  var d = aba.getDataRange().getValues();
+  var cab = d[0];
+  var cNome = acharColuna(cab, ['culto', 'nome']);
+  var out = [];
+  for (var i = 1; i < d.length; i++) {
+    var n = cNome >= 0 ? String(d[i][cNome] || '').trim() : '';
+    if (n) out.push(n);
+  }
+  if (out.indexOf('Outro') === -1) out.push('Outro');
+  return out.length ? out : padrao;
 }
 
 function cultoSugerido() {
@@ -1510,7 +1572,7 @@ function comStatusDoDia(crianca) {
 function resumoDoDia() {
   var hoje = lerCheckinsDoDia(new Date());
   var porSala = {};
-  SALAS.forEach(function (s) { porSala[s.nome] = 0; });
+  salasAtuais().forEach(function (s) { porSala[s.nome] = 0; });
   var presentes = 0;
   hoje.forEach(function (c) {
     porSala[c.sala] = (porSala[c.sala] || 0) + 1;
