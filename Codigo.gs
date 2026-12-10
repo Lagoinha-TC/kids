@@ -1,0 +1,566 @@
+/*************************************************************
+ * KIDS 2027 — Check-in e check-out de crianças
+ * -----------------------------------------------------------
+ * Lagoinha Três Corações · Ministério Kids
+ *
+ * Duas telas, um motor:
+ *   index.html -> o pai cadastra e faz check-in/check-out
+ *   sala.html  -> o voluntário vê a sala dele e faz a chamada
+ *
+ * API (JSON): ?api=salas|equipe|buscar|cadastrar|checkin|
+ *                 checkout|sala|observacao|saida|dia
+ *
+ * Planilha: Criancas · Checkins · Equipe · Dashboard
+ * Primeira vez: rodar preparar()
+ *************************************************************/
+
+var ID_PLANILHA = '1nHgivmkjZGlxKprHb6PTVrA988MG-HFZmJ8FlY6bsZE';
+
+var ABA_CRIANCAS = 'Criancas';
+var ABA_CHECKINS = 'Checkins';
+var ABA_EQUIPE   = 'Equipe';
+
+var CAB_CRIANCAS = [
+  'ID', 'Nome completo da criança', 'Nascimento', 'Idade', 'Sexo', 'Sala',
+  'Responsável', 'Telefone / WhatsApp', 'Necessidade / alergia',
+  'Autorizados a buscar', 'Mãe', 'Pai', 'Apelido', 'Bairro',
+  'Cadastrado em', 'Ativo'
+];
+
+var CAB_CHECKINS = [
+  'Carimbo de data/hora', 'ID da criança', 'Nome', 'Sala', 'Código',
+  'Entrada', 'Saída', 'Culto', 'Observação do voluntário', 'Registrado por'
+];
+
+var CAB_EQUIPE = ['Nome', 'Sala', 'Função'];
+
+/* Faixas etárias. A sala é sempre CALCULADA pela data de nascimento. */
+var SALAS = [
+  { nome: 'Berçário', min: 0,  max: 2,  cor: '#8EC5E8' },
+  { nome: 'Kids',     min: 3,  max: 6,  cor: '#F6C600' },
+  { nome: 'Juniores', min: 7,  max: 9,  cor: '#F25940' },
+  { nome: 'Link',     min: 10, max: 13, cor: '#3753D2' }
+];
+
+var OPCOES_SEXO = ['Feminino', 'Masculino'];
+
+var ALFABETO_CODIGO = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // sem I, O, 0, 1
+
+
+/* ==========================================================
+ * PREPARAR — rodar uma vez
+ * ========================================================== */
+function preparar() {
+  var ss = planilha();
+  garantirAba(ABA_CRIANCAS, CAB_CRIANCAS);
+  garantirAba(ABA_CHECKINS, CAB_CHECKINS);
+  garantirAba(ABA_EQUIPE, CAB_EQUIPE);
+
+  return 'Planilha pronta.\n\nAbas: ' +
+    ss.getSheets().map(function (a) { return a.getName(); }).join(', ') +
+    '\n\nAgora publique: Implantar > Nova implantação > App da Web > ' +
+    'Executar como "eu" > Acesso "qualquer pessoa" > Implantar.';
+}
+
+
+/* ==========================================================
+ * ROTEAMENTO
+ * ========================================================== */
+function doGet(e) {
+  var acao = (e && e.parameter && e.parameter.api) || '';
+  var saida;
+
+  try {
+    saida = rotear(acao, e.parameter || {});
+  } catch (err) {
+    saida = { erro: err && err.message ? err.message : String(err) };
+  }
+
+  return ContentService
+    .createTextOutput(JSON.stringify(saida))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+
+function rotear(acao, p) {
+  switch (acao) {
+    case 'salas':    return { salas: SALAS, sexos: OPCOES_SEXO };
+    case 'equipe':   return { equipe: lerEquipe() };
+    case 'buscar':   return buscarPorTelefone(p.telefone);
+    case 'cadastrar': return cadastrar(p);
+    case 'checkin':  return fazerCheckin(p);
+    case 'checkout': return fazerCheckout(p);
+    case 'saida':    return marcarSaida(p);
+    case 'sala':     return listaDaSala(p);
+    case 'observacao': return gravarObservacao(p);
+    case 'dia':      return resumoDoDia();
+    case 'preparar': return { ok: true, msg: preparar() };
+    default:         return { erro: 'Ação desconhecida: ' + acao };
+  }
+}
+
+
+/* ==========================================================
+ * PLANILHA
+ * ========================================================== */
+function planilha() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  return ss || SpreadsheetApp.openById(ID_PLANILHA);
+}
+
+function garantirAba(nome, cabecalho) {
+  var ss = planilha();
+  var aba = ss.getSheetByName(nome);
+  if (!aba) aba = ss.insertSheet(nome);
+  if (aba.getLastRow() === 0 && cabecalho && cabecalho.length) {
+    aba.getRange(1, 1, 1, cabecalho.length).setValues([cabecalho]);
+    aba.getRange(1, 1, 1, cabecalho.length).setFontWeight('bold');
+    aba.setFrozenRows(1);
+  }
+  return aba;
+}
+
+function normalizar(t) {
+  return String(t == null ? '' : t)
+    .toLowerCase()
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+function acharColuna(cabecalhos, termos) {
+  var norm = cabecalhos.map(normalizar);
+  for (var i = 0; i < norm.length; i++) {
+    for (var j = 0; j < termos.length; j++) {
+      if (norm[i] === normalizar(termos[j])) return i;
+    }
+  }
+  for (var i2 = 0; i2 < norm.length; i2++) {
+    for (var j2 = 0; j2 < termos.length; j2++) {
+      if (norm[i2].indexOf(normalizar(termos[j2])) !== -1) return i2;
+    }
+  }
+  return -1;
+}
+
+
+/* ==========================================================
+ * REGRAS
+ * ========================================================== */
+function idadeEm(nascimento, ref) {
+  var n = new Date(nascimento);
+  if (isNaN(n.getTime())) return null;
+  var r = ref || new Date();
+  var anos = r.getFullYear() - n.getFullYear();
+  var m = r.getMonth() - n.getMonth();
+  if (m < 0 || (m === 0 && r.getDate() < n.getDate())) anos--;
+  return anos >= 0 ? anos : null;
+}
+
+function salaDaIdade(idade) {
+  if (idade === null || idade === undefined) return '';
+  for (var i = 0; i < SALAS.length; i++) {
+    if (idade >= SALAS[i].min && idade <= SALAS[i].max) return SALAS[i].nome;
+  }
+  return idade > 13 ? 'Fora do Kids' : '';
+}
+
+function codigoUnico(dia) {
+  var usados = {};
+  var aba = planilha().getSheetByName(ABA_CHECKINS);
+  if (aba && aba.getLastRow() > 1) {
+    var dados = aba.getDataRange().getValues();
+    var cab = dados[0];
+    var cCod = acharColuna(cab, ['codigo']);
+    var cEnt = acharColuna(cab, ['entrada']);
+    for (var i = 1; i < dados.length; i++) {
+      var ent = dados[i][cEnt];
+      if (!(ent instanceof Date)) continue;
+      if (mesmoDia(ent, dia)) usados[String(dados[i][cCod] || '').toUpperCase()] = true;
+    }
+  }
+  for (var t = 0; t < 60; t++) {
+    var c = '';
+    for (var k = 0; k < 3; k++) {
+      c += ALFABETO_CODIGO.charAt(Math.floor(Math.random() * ALFABETO_CODIGO.length));
+    }
+    if (!usados[c]) return c;
+  }
+  return 'X' + Math.floor(Math.random() * 90 + 10);
+}
+
+function mesmoDia(a, b) {
+  return a.getFullYear() === b.getFullYear() &&
+         a.getMonth() === b.getMonth() &&
+         a.getDate() === b.getDate();
+}
+
+function soDigitos(t) {
+  return String(t || '').replace(/\D/g, '');
+}
+
+
+/* ==========================================================
+ * CRIANÇAS
+ * ========================================================== */
+function lerCriancas() {
+  var aba = planilha().getSheetByName(ABA_CRIANCAS);
+  if (!aba || aba.getLastRow() < 2) return [];
+
+  var dados = aba.getDataRange().getValues();
+  var cab = dados[0];
+  var cId = acharColuna(cab, ['id']);
+  var cNome = acharColuna(cab, ['nome']);
+  var cNasc = acharColuna(cab, ['nascimento']);
+  var cIdade = acharColuna(cab, ['idade']);
+  var cSexo = acharColuna(cab, ['sexo']);
+  var cSala = acharColuna(cab, ['sala']);
+  var cResp = acharColuna(cab, ['responsavel']);
+  var cTel = acharColuna(cab, ['telefone', 'whatsapp']);
+  var cNec = acharColuna(cab, ['necessidade', 'alergia']);
+  var cAtivo = acharColuna(cab, ['ativo']);
+
+  var hoje = new Date();
+  var out = [];
+  for (var i = 1; i < dados.length; i++) {
+    var l = dados[i];
+    var nome = String(l[cNome] || '').trim();
+    if (!nome) continue;
+
+    var nasc = l[cNasc] instanceof Date ? l[cNasc] : new Date(String(l[cNasc] || ''));
+    if (isNaN(nasc.getTime())) nasc = null;
+    var idade = nasc ? idadeEm(nasc, hoje) : null;
+
+    out.push({
+      linha: i + 1,
+      id: String(l[cId] || '').trim(),
+      nome: nome,
+      nascimento: nasc,
+      nascimentoTxt: nasc
+        ? Utilities.formatDate(nasc, Session.getScriptTimeZone(), 'dd/MM/yyyy') : '',
+      idade: idade,
+      sexo: cSexo >= 0 ? String(l[cSexo] || '') : '',
+      sala: cSala >= 0 && String(l[cSala] || '').trim()
+        ? String(l[cSala]).trim() : salaDaIdade(idade),
+      responsavel: cResp >= 0 ? String(l[cResp] || '') : '',
+      telefone: cTel >= 0 ? String(l[cTel] || '') : '',
+      necessidade: cNec >= 0 ? String(l[cNec] || '') : '',
+      ativo: cAtivo >= 0 ? String(l[cAtivo] || '').toLowerCase() !== 'nao' : true
+    });
+  }
+  return out;
+}
+
+
+function buscarPorTelefone(telefone) {
+  var alvo = soDigitos(telefone);
+  if (alvo.length < 10) throw new Error('Informe o WhatsApp com DDD.');
+
+  var todas = lerCriancas().filter(function (c) {
+    return c.ativo && soDigitos(c.telefone) === alvo;
+  });
+
+  if (!todas.length) return { encontrou: false, criancas: [] };
+
+  return {
+    encontrou: true,
+    responsavel: todas[0].responsavel,
+    criancas: todas.map(function (c) { return comStatusDoDia(c); })
+  };
+}
+
+
+function cadastrar(p) {
+  var filhos = [];
+  try {
+    filhos = JSON.parse(p.filhos || '[]');
+  } catch (e) {
+    throw new Error('Não consegui ler os dados das crianças.');
+  }
+  if (!filhos.length) throw new Error('Cadastre pelo menos uma criança.');
+
+  var tel = soDigitos(p.telefone);
+  if (tel.length < 10) throw new Error('Informe o WhatsApp com DDD.');
+  var resp = String(p.responsavel || '').trim();
+  if (!resp) throw new Error('Informe o nome do responsável.');
+
+  var aba = garantirAba(ABA_CRIANCAS, CAB_CRIANCAS);
+  var existentes = lerCriancas();
+  var proximo = 1;
+  existentes.forEach(function (c) {
+    var n = parseInt(String(c.id || '').replace(/\D/g, ''), 10);
+    if (!isNaN(n) && n >= proximo) proximo = n + 1;
+  });
+
+  var criados = [];
+  for (var i = 0; i < filhos.length; i++) {
+    var f = filhos[i];
+    var nome = String(f.nome || '').trim();
+    if (!nome) throw new Error('Toda criança precisa de nome completo.');
+
+    var nasc = new Date(String(f.nascimento || ''));
+    if (isNaN(nasc.getTime())) throw new Error('Informe a data de nascimento de ' + nome + '.');
+
+    var idade = idadeEm(nasc, new Date());
+    if (idade === null) throw new Error('Data de nascimento inválida para ' + nome + '.');
+
+    var id = 'K' + pad(proximo++, 4);
+    var sala = salaDaIdade(idade);
+
+    // monta a linha pelo NOME da coluna, para não desalinhar se a
+    // planilha ganhar colunas novas
+    var cab = aba.getRange(1, 1, 1, aba.getLastColumn()).getValues()[0];
+    var linha = [];
+    for (var c = 0; c < cab.length; c++) linha.push('');
+
+    function poe(termos, valor) {
+      var col = acharColuna(cab, termos);
+      if (col >= 0) linha[col] = valor;
+    }
+    poe(['id'], id);
+    poe(['nome'], nome);
+    poe(['nascimento'], nasc);
+    poe(['idade'], idade);
+    poe(['sexo'], String(f.sexo || ''));
+    poe(['sala'], sala);
+    poe(['responsavel'], resp);
+    poe(['telefone', 'whatsapp'], tel);
+    poe(['necessidade', 'alergia'], String(f.necessidade || ''));
+    poe(['autorizados'], String(f.autorizados || ''));
+    poe(['mae'], String(f.mae || ''));
+    poe(['pai'], String(f.pai || ''));
+    poe(['apelido'], String(f.apelido || ''));
+    poe(['bairro'], String(f.bairro || ''));
+    poe(['cadastrado'], new Date());
+    poe(['ativo'], 'Sim');
+
+    aba.appendRow(linha);
+    criados.push({ id: id, nome: nome, sala: sala, idade: idade });
+  }
+
+  return { ok: true, criados: criados };
+}
+
+function pad(n, largura) {
+  var s = String(n);
+  while (s.length < largura) s = '0' + s;
+  return s;
+}
+
+
+/* ==========================================================
+ * CHECK-IN / CHECK-OUT
+ * ========================================================== */
+function lerCheckinsDoDia(dia) {
+  var aba = planilha().getSheetByName(ABA_CHECKINS);
+  if (!aba || aba.getLastRow() < 2) return [];
+
+  var ref = dia || new Date();
+  var dados = aba.getDataRange().getValues();
+  var cab = dados[0];
+  var cId = acharColuna(cab, ['id da crianca', 'id']);
+  var cNome = acharColuna(cab, ['nome']);
+  var cSala = acharColuna(cab, ['sala']);
+  var cCod = acharColuna(cab, ['codigo']);
+  var cEnt = acharColuna(cab, ['entrada']);
+  var cSai = acharColuna(cab, ['saida']);
+  var cObs = acharColuna(cab, ['observacao']);
+
+  var out = [];
+  for (var i = 1; i < dados.length; i++) {
+    var l = dados[i];
+    var ent = l[cEnt];
+    if (!(ent instanceof Date) || !mesmoDia(ent, ref)) continue;
+    var sai = l[cSai];
+    out.push({
+      linha: i + 1,
+      id: String(l[cId] || '').trim(),
+      nome: String(l[cNome] || '').trim(),
+      sala: String(l[cSala] || '').trim(),
+      codigo: String(l[cCod] || '').trim(),
+      entrada: Utilities.formatDate(ent, Session.getScriptTimeZone(), 'HH:mm'),
+      saida: sai instanceof Date
+        ? Utilities.formatDate(sai, Session.getScriptTimeZone(), 'HH:mm') : '',
+      observacao: cObs >= 0 ? String(l[cObs] || '') : ''
+    });
+  }
+  return out;
+}
+
+
+function comStatusDoDia(crianca) {
+  var hoje = lerCheckinsDoDia(new Date());
+  var meu = null;
+  for (var i = 0; i < hoje.length; i++) {
+    if (hoje[i].id === crianca.id) meu = hoje[i];
+  }
+  return {
+    id: crianca.id,
+    nome: crianca.nome,
+    sala: crianca.sala,
+    idade: crianca.idade,
+    necessidade: crianca.necessidade,
+    presente: !!meu,
+    codigo: meu ? meu.codigo : '',
+    entrada: meu ? meu.entrada : '',
+    saida: meu ? meu.saida : '',
+    observacao: meu ? meu.observacao : ''
+  };
+}
+
+
+function fazerCheckin(p) {
+  var id = String(p.id || '').trim();
+  if (!id) throw new Error('Escolha a criança.');
+
+  var crianca = null;
+  var todas = lerCriancas();
+  for (var i = 0; i < todas.length; i++) {
+    if (todas[i].id === id) crianca = todas[i];
+  }
+  if (!crianca) throw new Error('Criança não encontrada.');
+
+  var hoje = lerCheckinsDoDia(new Date());
+  for (var j = 0; j < hoje.length; j++) {
+    if (hoje[j].id === id) {
+      return { ok: true, jaEstava: true, codigo: hoje[j].codigo, sala: hoje[j].sala };
+    }
+  }
+
+  var codigo = codigoUnico(new Date());
+  var aba = garantirAba(ABA_CHECKINS, CAB_CHECKINS);
+  aba.appendRow([
+    new Date(), crianca.id, crianca.nome, crianca.sala, codigo,
+    new Date(), '', String(p.culto || ''), '', String(p.quem || '')
+  ]);
+
+  return { ok: true, codigo: codigo, sala: crianca.sala, nome: crianca.nome };
+}
+
+
+function fazerCheckout(p) {
+  var id = String(p.id || '').trim();
+  if (!id) throw new Error('Escolha a criança.');
+
+  var aba = planilha().getSheetByName(ABA_CHECKINS);
+  if (!aba || aba.getLastRow() < 2) throw new Error('Nenhum check-in hoje.');
+
+  var dados = aba.getDataRange().getValues();
+  var cab = dados[0];
+  var cId = acharColuna(cab, ['id da crianca', 'id']);
+  var cEnt = acharColuna(cab, ['entrada']);
+  var cSai = acharColuna(cab, ['saida']);
+
+  var achou = false;
+  var agora = new Date();
+  for (var i = dados.length - 1; i >= 1; i--) {
+    var ent = dados[i][cEnt];
+    if (!(ent instanceof Date) || !mesmoDia(ent, agora)) continue;
+    if (String(dados[i][cId] || '').trim() !== id) continue;
+    if (dados[i][cSai] instanceof Date) continue;
+    aba.getRange(i + 1, cSai + 1).setValue(agora);
+    achou = true;
+    break;
+  }
+
+  if (!achou) throw new Error('Esta criança não está com check-in aberto hoje.');
+
+  return {
+    ok: true,
+    hora: Utilities.formatDate(agora, Session.getScriptTimeZone(), 'HH:mm')
+  };
+}
+
+
+/** Saída marcada pelo voluntário, para quem não tem o celular na mão. */
+function marcarSaida(p) {
+  var r = fazerCheckout(p);
+  return { ok: true, hora: r.hora, porVoluntario: true };
+}
+
+
+/* ==========================================================
+ * VOLUNTÁRIO
+ * ========================================================== */
+function listaDaSala(p) {
+  var sala = String(p.sala || '').trim();
+  if (!sala) throw new Error('Escolha a sala.');
+
+  var hoje = lerCheckinsDoDia(new Date());
+  var daSala = hoje.filter(function (c) { return c.sala === sala; });
+
+  var presentes = 0;
+  daSala.forEach(function (c) { if (!c.saida) presentes++; });
+
+  return {
+    sala: sala,
+    data: Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd/MM/yyyy'),
+    total: daSala.length,
+    presentes: presentes,
+    criancas: daSala
+  };
+}
+
+
+function gravarObservacao(p) {
+  var id = String(p.id || '').trim();
+  var texto = String(p.observacao || '').trim();
+  if (!id) throw new Error('Escolha a criança.');
+
+  var aba = planilha().getSheetByName(ABA_CHECKINS);
+  if (!aba || aba.getLastRow() < 2) throw new Error('Nenhum check-in hoje.');
+
+  var dados = aba.getDataRange().getValues();
+  var cab = dados[0];
+  var cId = acharColuna(cab, ['id da crianca', 'id']);
+  var cEnt = acharColuna(cab, ['entrada']);
+  var cObs = acharColuna(cab, ['observacao']);
+  var agora = new Date();
+
+  for (var i = dados.length - 1; i >= 1; i--) {
+    var ent = dados[i][cEnt];
+    if (!(ent instanceof Date) || !mesmoDia(ent, agora)) continue;
+    if (String(dados[i][cId] || '').trim() !== id) continue;
+    aba.getRange(i + 1, cObs + 1).setValue(texto);
+    return { ok: true };
+  }
+  throw new Error('Esta criança não tem check-in hoje.');
+}
+
+
+function resumoDoDia() {
+  var hoje = lerCheckinsDoDia(new Date());
+  var porSala = {};
+  SALAS.forEach(function (s) { porSala[s.nome] = 0; });
+  var presentes = 0;
+
+  hoje.forEach(function (c) {
+    porSala[c.sala] = (porSala[c.sala] || 0) + 1;
+    if (!c.saida) presentes++;
+  });
+
+  return {
+    data: Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd/MM/yyyy'),
+    total: hoje.length,
+    presentes: presentes,
+    sairam: hoje.length - presentes,
+    porSala: porSala
+  };
+}
+
+
+function lerEquipe() {
+  var aba = planilha().getSheetByName(ABA_EQUIPE);
+  if (!aba || aba.getLastRow() < 2) return [];
+  var dados = aba.getDataRange().getValues();
+  var cab = dados[0];
+  var cNome = acharColuna(cab, ['nome']);
+  var cSala = acharColuna(cab, ['sala']);
+  var out = [];
+  for (var i = 1; i < dados.length; i++) {
+    var nome = String(dados[i][cNome] || '').trim();
+    if (!nome) continue;
+    out.push({ nome: nome, sala: cSala >= 0 ? String(dados[i][cSala] || '') : '' });
+  }
+  return out;
+}
