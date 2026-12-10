@@ -86,15 +86,16 @@ var CAB_AUTORIZADOS = ['Família', 'ID da criança', 'Nome', 'Telefone', 'Parent
 /* Conferência do voluntário: a criança chegou na porta da sala?
  * Vazio = ainda não confirmado. A hora fica registrada. */
 var CAB_FECHAMENTO = ['Data', 'Culto', 'Sala', 'Conferido por', 'Função',
-                      'Itens', 'Fechado em'];
+                      'Itens', 'Fechado em', 'Crianças atendidas', 'Observação à liderança'];
 
-/* Checklist de fim de sala. Cada item marcado fica registrado. */
+/* Checklist de encerramento da aula. Cada item marcado fica registrado. */
 var ITENS_FECHAMENTO = [
-  'Materiais conferidos e guardados',
-  'Sala limpa e organizada',
-  'Controle da televisão guardado',
-  'Crianças entregues aos responsáveis',
-  'Nenhum pertence esquecido'
+  'A sala está limpa e organizada.',
+  'Todos os brinquedos e materiais foram guardados.',
+  'As mesas e cadeiras estão organizadas.',
+  'As janelas estão fechadas.',
+  'As luzes e os equipamentos foram desligados.',
+  'Não há nenhum pertence de criança esquecido na sala.'
 ];
 
 var CAB_CHECKINS = [
@@ -259,7 +260,8 @@ function rotear(acao, p) {
     case 'confirmarPresenca': return confirmarPresenca(p);
     case 'desfazerPresenca':  return desfazerPresenca(p);
     case 'itensFechamento':   return itensFechamento();
-    case 'fecharSala':        return fecharSala(p);
+    case 'situacaoEncerramento': return situacaoEncerramento(p);
+    case 'fecharAula':        return fecharAula(p);
     case 'lerFechamento':     return lerFechamento(p);
     case 'painelDia':         return painelDoDia(p);
     case 'observacaoSala':    return observacaoSala(p);
@@ -381,9 +383,15 @@ function idadeEm(nascimento, ref) {
   return anos >= 0 ? anos : null;
 }
 
+/* Sala pela idade, IGNORANDO as mistas: a mista só vale para
+ * os cultos configurados nela, decisão de salaDoCulto(). */
+function salasFixas() {
+  return salasAtuais().filter(function (s) { return !(s.mistas && s.mistas.length); });
+}
+
 function salaDaIdade(idade) {
   if (idade === null || idade === undefined) return '';
-  var salas = salasAtuais();
+  var salas = salasFixas();
   for (var i = 0; i < salas.length; i++) {
     if (idade >= salas[i].min && idade <= salas[i].max) return salas[i].nome;
   }
@@ -407,9 +415,9 @@ function salaDoCulto(idade, culto) {
   }
 
   // 2. senão, a turma fixa pela idade
-  for (var j = 0; j < salas.length; j++) {
-    var t = salas[j];
-    if (t.mistas && t.mistas.length) continue;   // mista não é turma fixa
+  var fixas = salasFixas();
+  for (var j = 0; j < fixas.length; j++) {
+    var t = fixas[j];
     if (idade >= t.min && idade <= t.max) return t.nome;
   }
 
@@ -435,7 +443,14 @@ function salasQueAlimentam(nomeSala) {
 
 function turmaValida(i) {
   if (i === null || i === undefined) return false;
-  return i >= SALAS[0].min && i <= SALAS[SALAS.length - 1].max;
+  var salas = salasFixas();
+  if (!salas.length) return false;
+  var menor = salas[0].min, maior = salas[0].max;
+  salas.forEach(function (s) {
+    if (s.min < menor) menor = s.min;
+    if (s.max > maior) maior = s.max;
+  });
+  return i >= menor && i <= maior;
 }
 
 /* As salas são editadas na aba Salas: mudar nome, faixa ou cor
@@ -2661,55 +2676,179 @@ function itensFechamento() {
   return { itens: ITENS_FECHAMENTO };
 }
 
-function fecharSala(p) {
-  var sala = String(p.sala || '').trim();
-  if (!sala) throw new Error('Escolha a sala.');
-  var culto = String(p.culto || cultoSugerido()).trim() || 'Outro';
-  var quem = String(p.quem || '').trim();
-  if (!quem) throw new Error('Quem está fechando a sala?');
+/* ==========================================================
+ * ENCERRAMENTO DA AULA
+ *
+ * Só encerra quando: nenhuma criança com checkout pendente e
+ * todos os itens do checklist conferidos. Impede encerramento
+ * duplicado. Devolve o texto do relatório pronto para a
+ * liderança (WhatsApp) e o registro completo fica na planilha.
+ * ========================================================== */
 
-  var marcados = String(p.itens || '').split(';')
-    .map(function (x) { return x.trim(); })
-    .filter(function (x) { return !!x; });
+/* Configuração de contato da liderança: aba Config (Chave | Valor).
+ * Sem ela, o relatório só é salvo — nunca fingimos um envio. */
+function configValor(chave) {
+  var aba = planilha().getSheetByName('Config');
+  if (!aba || aba.getLastRow() < 2) return '';
+  var d = aba.getDataRange().getValues();
+  for (var i = 1; i < d.length; i++) {
+    if (normalizar(d[i][0]) === normalizar(chave)) {
+      return String(d[i][1] || '').trim();
+    }
+  }
+  return '';
+}
 
-  // conferência: nenhuma criança pode estar sem saída registrada
-  var hoje = lerCheckinsDoDia(new Date());
-  var aceitas = [sala];
+function liderancaKids() {
+  var wpp = soDigitos(configValor('WhatsApp liderança') || configValor('WhatsApp lideranca'));
+  var mail = configValor('E-mail liderança') || configValor('E-mail lideranca');
+  return { whatsapp: wpp, email: mail };
+}
+
+/* Crianças que ainda impedem o encerramento */
+function criancasPendentes(sala, culto) {
   var salas = salasAtuais();
   var alvo = salas.filter(function (s) { return s.nome === sala; })[0];
+  var aceitas = [sala];
   if (alvo && alvo.mistas && alvo.mistas.length) {
     salas.forEach(function (t) {
       if (t.mistas && t.mistas.length) return;
       if (t.min >= alvo.min && t.max <= alvo.max) aceitas.push(t.nome);
     });
   }
-  var naSala = hoje.filter(function (c) {
+  return lerCheckinsDoDia(new Date()).filter(function (c) {
     return aceitas.indexOf(c.sala) !== -1 && c.culto === culto && !c.saida;
   });
+}
 
-  if (naSala.length && !ehSim(p.forcar)) {
-    throw new Error('Ainda há ' + naSala.length + ' criança(s) sem saída registrada: ' +
-      naSala.map(function (c) { return c.nome; }).join(', '));
+/* Situação da aula ANTES de encerrar: o que falta para liberar */
+function situacaoEncerramento(p) {
+  var sala = String(p.sala || '').trim();
+  if (!sala) throw new Error('Escolha a sala.');
+  var culto = String(p.culto || cultoSugerido()).trim() || 'Outro';
+  var dia = hojeTxt();
+
+  var pendentes = criancasPendentes(sala, culto);
+  var todas = lerCheckinsDoDia(new Date()).filter(function (c) {
+    return c.sala === sala && c.culto === culto;
+  });
+
+  // já encerrada?
+  var ja = lerFechamento({ sala: sala, culto: culto });
+
+  return {
+    sala: sala, culto: culto, data: dia,
+    diaSemana: DIAS_SEMANA[new Date().getDay()],
+    itens: ITENS_FECHAMENTO,
+    criancas: todas.length,
+    pendentes: pendentes.map(function (c) {
+      return { id: c.id, nome: c.nome, entrada: c.entrada };
+    }),
+    podeEncerrar: pendentes.length === 0,
+    jaEncerrada: !!ja.fechado,
+    fechamento: ja.fechado ? ja : null,
+    lideranca: liderancaKids()
+  };
+}
+
+function fecharAula(p) {
+  var sala = String(p.sala || '').trim();
+  if (!sala) throw new Error('Escolha a sala.');
+  var culto = String(p.culto || cultoSugerido()).trim() || 'Outro';
+  var quem = String(p.quem || '').trim();
+  if (!quem) throw new Error('Não consegui identificar o voluntário.');
+  var funcao = String(p.funcao || '').trim();
+  var dia = hojeTxt();
+
+  // 1. itens obrigatórios
+  var marcados = String(p.itens || '').split(';')
+    .map(function (x) { return x.trim(); })
+    .filter(function (x) { return !!x; });
+  var faltam = ITENS_FECHAMENTO.filter(function (i) { return marcados.indexOf(i) === -1; });
+  if (faltam.length) {
+    throw new Error('Ainda falta conferir: ' + faltam[0]);
   }
+
+  // 2. nenhuma criança pendente de checkout
+  var pendentes = criancasPendentes(sala, culto);
+  if (pendentes.length) {
+    throw new Error('Ainda há ' + pendentes.length + ' criança(s) sem checkout: ' +
+      pendentes.map(function (c) { return c.nome; }).join(', '));
+  }
+
+  // 3. não encerrar duas vezes
+  var ja = lerFechamento({ sala: sala, culto: culto });
+  if (ja.fechado) {
+    throw new Error('Esta aula já foi encerrada por ' + (ja.quem || 'alguém') +
+      (ja.hora ? ' às ' + ja.hora : '') + '.');
+  }
+
+  var todas = lerCheckinsDoDia(new Date()).filter(function (c) {
+    return c.sala === sala && c.culto === culto;
+  });
+  var obs = String(p.observacao || '').trim();
+  var agora = new Date();
 
   var aba = garantirAba('Fechamentos', CAB_FECHAMENTO);
-  var dia = hojeTxt();
-  var dados = aba.getDataRange().getValues();
-  for (var i = dados.length - 1; i >= 1; i--) {
-    if (String(dados[i][0] || '').trim() !== dia) continue;
-    if (String(dados[i][1] || '').trim() !== culto) continue;
-    if (String(dados[i][2] || '').trim() !== sala) continue;
-    aba.deleteRow(i + 1);
-  }
-
   comTrava(function () {
-    aba.appendRow([dia, culto, sala, quem, String(p.funcao || ''),
-                   marcados.join(' · '), new Date()]);
+    aba.appendRow([dia, culto, sala, quem, funcao,
+                   marcados.join(' · '), agora, todas.length, obs]);
     SpreadsheetApp.flush();
   });
 
-  return { ok: true, sala: sala, culto: culto, itens: marcados,
-           criancas: hoje.filter(function (c) { return aceitas.indexOf(c.sala) !== -1 && c.culto === culto; }).length };
+  var hora = Utilities.formatDate(agora, Session.getScriptTimeZone(), 'HH:mm');
+  var relatorio = montarRelatorio({
+    data: dia, culto: culto, sala: sala, quem: quem,
+    funcao: funcao, obs: obs, hora: hora
+  });
+
+  var envio = { whatsapp: '', email: '' };
+
+  // e-mail automático: isso SIM é envio de verdade, sem depender de toque
+  var mail = liderancaKids().email;
+  if (mail) {
+    try {
+      MailApp.sendEmail({
+        to: mail,
+        subject: 'Encerramento Kids — ' + sala + ' · ' + culto + ' · ' + dia,
+        body: relatorio.replace(/[*_]/g, '')
+      });
+      envio.email = mail;
+    } catch (e) {
+      envio.emailErro = String(e.message || e);
+    }
+  }
+
+  return {
+    ok: true, sala: sala, culto: culto, data: dia, hora: hora,
+    criancas: todas.length,
+    relatorio: relatorio,
+    whatsappLideranca: liderancaKids().whatsapp,
+    enviadoPorEmail: envio.email || '',
+    emailErro: envio.emailErro || ''
+  };
+}
+
+/* Texto exato do relatório de encerramento */
+function montarRelatorio(d) {
+  var linhas = [];
+  linhas.push('📋 *RELATÓRIO DE ENCERRAMENTO – KIDS*');
+  linhas.push('');
+  linhas.push('📅 Data: ' + d.data);
+  linhas.push('⛪ Culto: ' + d.culto);
+  linhas.push('🏫 Sala: ' + d.sala);
+  linhas.push('👤 Voluntário: ' + d.quem);
+  linhas.push('🎖️ Função: ' + (d.funcao || 'não informada'));
+  linhas.push('');
+  linhas.push('✅ Checklist de encerramento concluído.');
+  if (d.obs) {
+    linhas.push('');
+    linhas.push('📝 *Observação para a liderança:*');
+    linhas.push(d.obs);
+  }
+  linhas.push('');
+  linhas.push('🕒 Encerramento: ' + d.hora);
+  return linhas.join('\n');
 }
 
 function lerFechamento(p) {
@@ -2717,15 +2856,24 @@ function lerFechamento(p) {
   var culto = String(p.culto || cultoSugerido()).trim() || 'Outro';
   var dia = hojeTxt();
   var aba = planilha().getSheetByName('Fechamentos');
-  if (!aba || aba.getLastRow() < 2) return { fechado: false, itens: ITENS_FECHAMENTO };
+  if (!aba || aba.getLastRow() < 2) {
+    return { fechado: false, itens: ITENS_FECHAMENTO };
+  }
   var d = aba.getDataRange().getValues();
   for (var i = d.length - 1; i >= 1; i--) {
     if (String(d[i][0] || '').trim() !== dia) continue;
     if (String(d[i][1] || '').trim() !== culto) continue;
     if (String(d[i][2] || '').trim() !== sala) continue;
+    var quando = d[i][6];
     return {
-      fechado: true, quem: String(d[i][3] || ''), funcao: String(d[i][4] || ''),
+      fechado: true,
+      quem: String(d[i][3] || ''),
+      funcao: String(d[i][4] || ''),
       marcados: String(d[i][5] || '').split('·').map(function (x) { return x.trim(); }),
+      hora: quando instanceof Date
+        ? Utilities.formatDate(quando, Session.getScriptTimeZone(), 'HH:mm') : '',
+      criancas: parseInt(d[i][7], 10) || 0,
+      observacao: String(d[i][8] || ''),
       itens: ITENS_FECHAMENTO
     };
   }

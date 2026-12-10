@@ -287,8 +287,8 @@ function pintarSala(r) {
     h += '</div>';
 
     h += '<div class="fechar-barra">';
-    h += '<div class="fechar-txt">No fim do culto, confira e entregue a sala.</div>';
-    h += '<button class="btn-fechar-sala" id="btnFechar">Fechar a sala</button>';
+    h += '<div class="fechar-txt">No fim do culto, confira a sala e finalize a aula.</div>';
+    h += '<button class="btn-fechar-sala" id="btnFechar">Finalizar aula</button>';
     h += '</div>';
 
     h += '<div id="msg"></div>';
@@ -450,7 +450,7 @@ function pintarSala(r) {
     });
 
     var bf = document.getElementById('btnFechar');
-    if (bf) bf.onclick = function () { telaFechamento(); };
+    if (bf) bf.onclick = function () { telaEncerramento(); };
 
     document.querySelectorAll('[data-conf]').forEach(function (b) {
       b.onclick = function () {
@@ -1065,104 +1065,211 @@ function salvarCadastroFila() {
 }
 
 /* ==========================================================
-   FECHAMENTO DA SALA — checklist do fim do culto
+   ENCERRAMENTO DA AULA
+   Checklist + recado para a liderança. Só libera quando
+   todas as crianças tiverem saída e todos os itens forem
+   conferidos. Nada é perdido se a página recarregar.
    ========================================================== */
-function telaFechamento() {
-  chamar('lerFechamento', { sala: salaAtual, culto: cultoEscolhido || cultoSugerido })
+var CHAVE_ENC = 'kids.vol.encerrando';
+
+function telaEncerramento() {
+  app.innerHTML = '<div class="carregando">Carregando…</div>';
+  chamar('situacaoEncerramento', { sala: salaAtual, culto: cultoEscolhido || cultoSugerido })
     .then(function (r) {
-      if (r.fechado) return pintarFechado(r);
-
-      var h = '';
-      h += '<div class="fila-cabeca">';
-      h += '<button class="voltar-fila" id="voltaFech">←</button>';
-      h += '<div><div class="ola-rotulo">Fim do culto</div>';
-      h += '<h1 class="ola">Fechar sala</h1></div></div>';
-
-      h += '<div class="fech-sala">' + esc(salaAtual) + '</div>';
-      h += '<div class="fech-sub">Confira antes de entregar a sala.</div>';
-      h += '<div id="msg"></div>';
-
-      h += '<div class="fech-lista">';
-      (r.itens || []).forEach(function (it, i) {
-        h += '<label class="fech-item">' +
-             '<input type="checkbox" class="fech-ck" data-item="' + i + '">' +
-             '<span>' + esc(it) + '</span></label>';
-      });
-      h += '</div>';
-
-      h += '<div class="painel-form">';
-      h += '<label for="fechObs">Algo a registrar sobre a sala? <span class="opc">opcional</span></label>';
-      h += '<textarea id="fechObs" rows="3" placeholder="Ex.: quebrou uma cadeira, faltou material"></textarea>';
-      h += '</div>';
-
-      h += '<button class="btn btn-azul" id="fechOk">Fechar a sala</button>';
-      h += '<button class="btn btn-claro" id="fechVolta">← Voltar sem fechar</button>';
-      h += '<div class="fech-leg">Só é possível fechar quando todas as crianças tiverem saída registrada.</div>';
-
-      app.innerHTML = h;
-
-      document.getElementById('voltaFech').onclick = function () { telaSala(); };
-      document.getElementById('fechVolta').onclick = function () { telaSala(); };
-      document.getElementById('fechOk').onclick = function () { mandarFechamento(r.itens); };
+      if (r.jaEncerrada) { pintarJaEncerrada(r); return; }
+      pintarEncerramento(r);
     })
     .catch(function (e) {
-      aviso(e.message, true);
+      app.innerHTML = '<div class="erro-box">' + esc(e.message) + '</div>' +
+        '<a class="voltar" href="#" id="voltaEnc">← Voltar</a>';
+      var v = document.getElementById('voltaEnc');
+      if (v) v.onclick = function (ev) { ev.preventDefault(); telaSala(); };
     });
 }
 
-function mandarFechamento(itens) {
-  var marcados = [];
-  document.querySelectorAll('.fech-ck').forEach(function (ck) {
-    if (ck.checked) marcados.push(itens[parseInt(ck.getAttribute('data-item'), 10)]);
-  });
+function pintarEncerramento(r) {
+  var guardado = ler(CHAVE_ENC, null) || {};
+  var mesmaAula = guardado.sala === r.sala && guardado.culto === r.culto && guardado.data === r.data;
+  var marcados = mesmaAula ? (guardado.itens || []) : [];
+  var obs = mesmaAula ? (guardado.obs || '') : '';
 
-  var faltam = (itens || []).filter(function (x) { return marcados.indexOf(x) === -1; });
-  if (faltam.length) {
-    aviso('Ainda falta marcar: ' + faltam[0], true);
+  var h = '';
+  h += '<div class="enc-cabeca">';
+  h += '<button class="voltar-fila" id="voltaEnc">←</button>';
+  h += '<div class="enc-sala">' + esc(r.sala) + ' · ' + esc(r.culto) + '</div>';
+  h += '</div>';
+
+  h += '<h1 class="enc-tit">Vamos finalizar?</h1>';
+  h += '<p class="enc-sub">Antes de sair, confira se está tudo em ordem na sala.</p>';
+  h += '<div id="msg"></div>';
+
+  /* ---- pendências de checkout ---- */
+  if (!r.podeEncerrar) {
+    h += '<div class="enc-bloqueio">';
+    h += '<div class="enc-bloq-tit">Falta registrar a saída de ' +
+         r.pendentes.length + ' criança' + (r.pendentes.length > 1 ? 's' : '') + '</div>';
+    r.pendentes.forEach(function (c) {
+      h += '<div class="enc-bloq-lin">' + esc(nomeCurto(c.nome)) + '</div>';
+    });
+    h += '<div class="enc-bloq-leg">Volte para a sala e registre a saída antes de encerrar.</div>';
+    h += '<button class="btn btn-claro" id="encVoltarSala">Voltar para a sala</button>';
+    h += '</div>';
+    app.innerHTML = h;
+    document.getElementById('voltaEnc').onclick = function () { telaSala(); };
+    document.getElementById('encVoltarSala').onclick = function () { telaSala(); };
     return;
   }
 
-  var obs = (document.getElementById('fechObs') || {}).value || '';
-  var b = document.getElementById('fechOk');
-  b.disabled = true; b.textContent = 'Fechando…';
+  /* ---- checklist com progresso ---- */
+  h += '<div class="enc-prog">';
+  h += '<div class="enc-prog-txt"><b id="encConta">0</b> de ' + r.itens.length + ' itens conferidos</div>';
+  h += '<div class="enc-barra"><span id="encBarra"></span></div>';
+  h += '</div>';
 
-  chamar('fecharSala', {
-    sala: salaAtual, culto: cultoEscolhido || cultoSugerido,
-    quem: eu, funcao: funcaoAtual,
-    itens: marcados.join(';')
-  }).then(function () {
-    if (obs.trim()) {
-      return chamar('observacaoSala', { sala: salaAtual, texto: obs.trim(), quem: eu });
-    }
-  }).then(function () {
-    telaFechado({ itens: marcados, quem: eu });
+  h += '<div class="enc-lista">';
+  r.itens.forEach(function (it, i) {
+    var on = marcados.indexOf(it) !== -1;
+    h += '<label class="enc-item' + (on ? ' on' : '') + '">' +
+         '<input type="checkbox" class="enc-ck" data-item="' + esc(it) + '"' +
+         (on ? ' checked' : '') + '>' +
+         '<span class="enc-item-txt">' + esc(it) + '</span></label>';
+  });
+  h += '</div>';
+
+  /* ---- recado para a liderança ---- */
+  h += '<div class="enc-secao">';
+  h += '<div class="enc-secao-tit">Alguma situação que a liderança precisa saber?</div>';
+  h += '<p class="enc-secao-sub">Aconteceu algo durante a aula? Quer deixar algum recado, ' +
+       'sugestão ou comunicar alguma ocorrência?</p>';
+  h += '<textarea id="encObs" class="enc-obs" rows="4" ' +
+       'placeholder="Escreva sua mensagem aqui...">' + esc(obs) + '</textarea>';
+  h += '<div class="enc-opc">Opcional — pode finalizar sem escrever nada.</div>';
+  h += '</div>';
+
+  h += '<button class="btn btn-azul enc-btn" id="encOk" disabled>Finalizar aula</button>';
+  h += '<div class="enc-leg">Você está encerrando como <b>' + esc(eu || '') + '</b>' +
+       (funcaoAtual ? ' · ' + esc(funcaoAtual) : '') + '</div>';
+
+  app.innerHTML = h;
+
+  var btn = document.getElementById('encOk');
+  var conta = document.getElementById('encConta');
+  var barra = document.getElementById('encBarra');
+  var campoObs = document.getElementById('encObs');
+
+  function atualiza() {
+    var lista = [];
+    document.querySelectorAll('.enc-ck').forEach(function (ck) {
+      var lab = ck.parentNode;
+      lab.classList.toggle('on', ck.checked);
+      if (ck.checked) lista.push(ck.getAttribute('data-item'));
+    });
+    conta.textContent = lista.length;
+    barra.style.width = Math.round(lista.length / r.itens.length * 100) + '%';
+    btn.disabled = lista.length < r.itens.length;
+    guardar(CHAVE_ENC, { sala: r.sala, culto: r.culto, data: r.data,
+                         itens: lista, obs: campoObs.value });
+  }
+
+  document.querySelectorAll('.enc-ck').forEach(function (ck) { ck.onchange = atualiza; });
+  campoObs.oninput = atualiza;
+  atualiza();
+
+  document.getElementById('voltaEnc').onclick = function () { telaSala(); };
+  btn.onclick = function () { mandarEncerramento(r); };
+}
+
+function mandarEncerramento(r) {
+  var marcados = [];
+  document.querySelectorAll('.enc-ck').forEach(function (ck) {
+    if (ck.checked) marcados.push(ck.getAttribute('data-item'));
+  });
+  var obs = (document.getElementById('encObs') || {}).value || '';
+  var btn = document.getElementById('encOk');
+  btn.disabled = true; btn.textContent = 'Encerrando…';
+
+  chamar('fecharAula', {
+    sala: r.sala, culto: r.culto, quem: eu, funcao: funcaoAtual,
+    itens: marcados.join(';'), observacao: obs
+  }).then(function (res) {
+    guardar(CHAVE_ENC, '');
+    telaAulaEncerrada(res);
   }).catch(function (e) {
-    b.disabled = false; b.textContent = 'Fechar a sala';
+    btn.disabled = false; btn.textContent = 'Finalizar aula';
+    // se alguém encerrou antes, mostra o estado real
+    if (/já foi encerrada/i.test(e.message)) { telaEncerramento(); return; }
     aviso(e.message, true);
   });
 }
 
-function telaFechado(r) {
+function telaAulaEncerrada(res) {
   var h = '';
-  h += '<div class="fech-pronto">';
-  h += '<div class="fech-ok-ico">✓</div>';
-  h += '<h1 class="fech-ok-tit">Sala fechada</h1>';
-  h += '<div class="fech-ok-sub">' + esc(salaAtual) + ' · ' + esc(eu || '') + '</div>';
+  h += '<div class="enc-fim">';
+  h += '<div class="enc-fim-ico">✓</div>';
+  h += '<h1 class="enc-fim-tit">Aula finalizada!</h1>';
+  h += '<p class="enc-fim-sub">Obrigado por servir!</p>';
+  h += '<p class="enc-fim-txt">Cada detalhe importa. Obrigado por cuidar das nossas ' +
+       'crianças e fazer parte dessa missão!</p>';
+  h += '<p class="enc-fim-ate">Até o próximo culto! ❤️</p>';
+  h += '<div class="enc-status">Aula encerrada</div>';
   h += '</div>';
 
-  if (r.itens && r.itens.length) {
-    h += '<div class="fech-conf">';
-    r.itens.forEach(function (i) {
-      h += '<div class="fech-conf-lin"><span class="fech-conf-ok">✓</span>' + esc(i) + '</div>';
-    });
-    h += '</div>';
+  h += '<div class="enc-resumo">';
+  h += '<div class="enc-res-lin"><span>Sala</span><b>' + esc(res.sala || '') + '</b></div>';
+  h += '<div class="enc-res-lin"><span>Culto</span><b>' + esc(res.culto || '') + '</b></div>';
+  h += '<div class="enc-res-lin"><span>Crianças</span><b>' + esc(String(res.criancas || 0)) + '</b></div>';
+  h += '<div class="enc-res-lin"><span>Encerramento</span><b>' + esc(res.hora || '') + '</b></div>';
+  h += '</div>';
+
+  /* envio para a liderança: só mostramos o que realmente aconteceu */
+  var wpp = String(res.whatsappLideranca || '');
+  if (wpp) {
+    var link = 'https://wa.me/55' + wpp + '?text=' + encodeURIComponent(res.relatorio || '');
+    h += '<a class="btn btn-zap-lider" href="' + link + '" target="_blank" rel="noopener">' +
+         'Enviar o relatório para a liderança</a>';
+    h += '<div class="enc-leg">Abre o WhatsApp com a mensagem pronta — toque em enviar.</div>';
+  } else {
+    h += '<div class="enc-aviso">O relatório ficou salvo na planilha, mas o WhatsApp da ' +
+         'liderança ainda não está configurado. Avise a coordenação.</div>';
   }
 
-  h += '<button class="btn btn-azul" id="feitoOk">Voltar às salas</button>';
+  if (res.enviadoPorEmail) {
+    h += '<div class="enc-ok-envio">✓ Relatório enviado por e-mail para ' + esc(res.enviadoPorEmail) + '</div>';
+  }
+  if (res.emailErro) {
+    h += '<div class="enc-aviso">O e-mail não saiu: ' + esc(res.emailErro) + '</div>';
+  }
+
+  h += '<button class="btn btn-claro" id="encSair">Voltar às salas</button>';
   app.innerHTML = h;
-  document.getElementById('feitoOk').onclick = function () { telaSalas(); };
+
+  document.getElementById('encSair').onclick = function () { telaSalas(); };
+}
+
+function pintarJaEncerrada(r) {
+  var f = r.fechamento || {};
+  var h = '';
+  h += '<div class="enc-fim">';
+  h += '<div class="enc-fim-ico fim">✓</div>';
+  h += '<h1 class="enc-fim-tit">Aula já encerrada</h1>';
+  h += '<p class="enc-fim-sub">' + esc(r.sala) + ' · ' + esc(r.culto) + '</p>';
+  h += '<div class="enc-status">Aula encerrada</div>';
+  h += '</div>';
+  h += '<div class="enc-resumo">';
+  h += '<div class="enc-res-lin"><span>Encerrada por</span><b>' + esc(f.quem || '—') + '</b></div>';
+  h += '<div class="enc-res-lin"><span>Função</span><b>' + esc(f.funcao || '—') + '</b></div>';
+  h += '<div class="enc-res-lin"><span>Horário</span><b>' + esc(f.hora || '—') + '</b></div>';
+  h += '<div class="enc-res-lin"><span>Crianças</span><b>' + esc(String(f.criancas || 0)) + '</b></div>';
+  h += '</div>';
+  if (f.observacao) {
+    h += '<div class="enc-obs-ver"><div class="enc-obs-rot">Recado à liderança</div>' +
+         esc(f.observacao) + '</div>';
+  }
+  h += '<button class="btn btn-claro" id="encSair2">Voltar às salas</button>';
+  app.innerHTML = h;
+  document.getElementById('encSair2').onclick = function () { telaSalas(); };
 }
 
 function pintarFechado(r) {
-  telaFechado(r);
+  telaAulaEncerrada(r || {});
 }
