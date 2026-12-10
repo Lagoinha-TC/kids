@@ -22,19 +22,35 @@
 
   /* Enquadra no centro em formato quadrado, que é como o rosto aparece
      no cartão — nada de foto esticada. */
-  function recortar(fonte, larguraFonte, alturaFonte) {
-    var lado = Math.min(larguraFonte, alturaFonte);
-    var sx = (larguraFonte - lado) / 2;
-    var sy = (alturaFonte - lado) / 2;
+  /* Limite do motor: 45.000 caracteres de base64. A foto sai com folga,
+     mas se o enquadramento for muito detalhado ela cresce — então
+     reduzimos o lado e a qualidade até caber. Nunca sobe grande demais. */
+  var LIMITE = 42000;
+
+  function desenhar(fonte, larguraFonte, alturaFonte, lado, qualidade) {
+    var corte = Math.min(larguraFonte, alturaFonte);
+    var sx = (larguraFonte - corte) / 2;
+    var sy = (alturaFonte - corte) / 2;
 
     var tela = document.createElement('canvas');
-    tela.width = LADO;
-    tela.height = LADO;
+    tela.width = lado;
+    tela.height = lado;
     var ctx = tela.getContext('2d');
     ctx.fillStyle = '#fff';
-    ctx.fillRect(0, 0, LADO, LADO);
-    ctx.drawImage(fonte, sx, sy, lado, lado, 0, 0, LADO, LADO);
-    return tela.toDataURL('image/jpeg', QUALIDADE);
+    ctx.fillRect(0, 0, lado, lado);
+    ctx.drawImage(fonte, sx, sy, corte, corte, 0, 0, lado, lado);
+    return tela.toDataURL('image/jpeg', qualidade);
+  }
+
+  function recortar(fonte, larguraFonte, alturaFonte) {
+    var lado = LADO, q = QUALIDADE, dados = '';
+    for (var i = 0; i < 6; i++) {
+      dados = desenhar(fonte, larguraFonte, alturaFonte, lado, q);
+      if (dados.length <= LIMITE) return dados;
+      lado = Math.max(140, Math.round(lado * 0.82));
+      q = Math.max(0.32, q - 0.07);
+    }
+    return dados;
   }
 
   function comprimirArquivo(arquivo) {

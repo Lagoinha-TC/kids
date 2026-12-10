@@ -1123,16 +1123,19 @@ function cadastrar(p) {
       }
     });
 
-    // grava a foto na hora, para o cadastro já nascer completo
+    // grava a foto na hora, para o cadastro já nascer completo.
+    // Se falhar, NÃO esconde: o pai precisa saber que falta a foto.
     var fotoOk = false;
+    var fotoErro = '';
     if (fotoDeste) {
-      try { salvarFoto({ id: id, foto: fotoDeste }); fotoOk = true; } catch (e) { fotoOk = false; }
+      try { salvarFoto({ id: id, foto: fotoDeste }); fotoOk = true; }
+      catch (e) { fotoOk = false; fotoErro = String(e.message || e); }
     }
 
     criados.push({
       id: id, nome: v.nome, sala: salaDaIdade(v.idade),
       idade: v.idade, codigo: codigo, familia: idFamilia,
-      foto: fotoOk
+      foto: fotoOk, fotoErro: fotoErro
     });
   }
 

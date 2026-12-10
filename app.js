@@ -1148,17 +1148,29 @@ function finalizarCadastro() {
     guardar(CHAVE_TEL, cad.telefone);
     guardar(CHAVE_FAM, r.familia);
 
-    // a foto normalmente já foi no cadastro. Só reenvia se não foi.
+    // a foto normalmente já foi no cadastro. Só reenvia se não foi —
+    // e se falhar de novo, o pai precisa saber (senão fica bloqueado sem entender).
     var envios = [];
+    var falhasFoto = [];
     r.criados.forEach(function (criado, idx) {
       var doForm = cad.criancas[idx];
       if (!criado.foto && doForm && doForm.foto && criado.id) {
-        envios.push(postarComRetry('foto', { id: criado.id, foto: doForm.foto }, 3).catch(function () {}));
+        envios.push(
+          postarComRetry('foto', { id: criado.id, foto: doForm.foto }, 3)
+            .catch(function () { falhasFoto.push(criado.nome); })
+        );
       }
     });
     if (envios.length) {
       b.textContent = 'Salvando a foto…';
-      return Promise.all(envios).then(function () { return depoisDasFotos(r); });
+      return Promise.all(envios).then(function () {
+        if (falhasFoto.length) {
+          aviso('O cadastro foi salvo, mas a foto de ' +
+            falhasFoto.map(nomeCurto).join(', ') +
+            ' não subiu. Abra a ficha dela e envie a foto de novo.', true);
+        }
+        return depoisDasFotos(r);
+      });
     }
     return depoisDasFotos(r);
 
