@@ -1700,18 +1700,28 @@ function fazerCheckout(p) {
     if (String(dados[i][cId] || '').trim() !== id) continue;
     if (dados[i][cSai] instanceof Date) continue;      // já saiu
 
-    comTrava(function () {
-      var celula = aba.getRange(i + 1, cSai + 1);
-      celula.setValue(agora);
-      celula.setNumberFormat('HH:mm');
+    // Tudo dentro da trava e revalidando a linha: entre o laço de leitura
+    // e a escrita, outra execução pode ter registrado a saída.
+    // Antes, a checagem "já saiu" acontecia fora da trava — dois check-outs
+    // simultâneos passavam os dois e sobrescreviam o horário.
+    achou = comTrava(function () {
+      var atual = aba.getRange(i + 1, cSai + 1).getValue();
+      if (atual instanceof Date) return false;         // alguém já registrou
+
+      aba.getRange(i + 1, cSai + 1).setValue(agora).setNumberFormat('HH:mm');
+      if (cQuem >= 0) {
+        aba.getRange(i + 1, cQuem + 1).setValue(String(p.quem || 'Responsável'));
+      }
+      if (cPar >= 0) {
+        aba.getRange(i + 1, cPar + 1).setValue(String(p.parentesco || ''));
+      }
+      SpreadsheetApp.flush();
+      return true;
     });
-    if (cQuem >= 0) {
-      aba.getRange(i + 1, cQuem + 1).setValue(String(p.quem || 'Responsável'));
+
+    if (!achou) {
+      throw new Error('Esta criança já teve a saída registrada.');
     }
-    if (cPar >= 0) {
-      aba.getRange(i + 1, cPar + 1).setValue(String(p.parentesco || ''));
-    }
-    achou = true;
     break;
   }
 
