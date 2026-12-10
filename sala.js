@@ -8,6 +8,7 @@ var API = (typeof KIDS_API !== 'undefined') ? KIDS_API : '';
 var CHAVE_EU = 'kids.vol.eu';
 var CHAVE_SALA = 'kids.vol.sala';
 var CHAVE_FUNCAO = 'kids.vol.funcao';
+var CHAVE_SENHA = 'kids.vol.senhaEquipe';   // senha da equipe (recepção)
 var funcaoAtual = '';
 var FUNCOES = ['Discipulador', 'Apoio', 'Coordenação'];
 
@@ -49,7 +50,23 @@ function bonito(t) {
   return d;
 }
 
+function comSenha(dados) {
+  var d = {};
+  Object.keys(dados || {}).forEach(function (k) { d[k] = dados[k]; });
+  var se = ler(CHAVE_SENHA, '');
+  if (se && !d.senhaEquipe) d.senhaEquipe = se;
+  return d;
+}
+function erroDoMotor(o) {
+  var e = new Error(o.erro);
+  e.codigo = o.codigo || '';
+  if (e.codigo === 'SENHA_EQUIPE') {
+    try { localStorage.removeItem(CHAVE_SENHA); } catch (x) {}
+  }
+  return e;
+}
 function chamar(acao, dados) {
+  dados = comSenha(dados);
   var qs = 'api=' + encodeURIComponent(acao);
   if (dados) {
     Object.keys(dados).forEach(function (k) {
@@ -62,7 +79,7 @@ function chamar(acao, dados) {
     .then(function (r) { return r.text(); })
     .then(function (t) {
       var o = JSON.parse(String(t).trim());
-      if (o && o.erro) throw new Error(o.erro);
+      if (o && o.erro) throw erroDoMotor(o);
       return o;
     });
 }
@@ -72,12 +89,12 @@ function postar(acao, parametros) {
   return fetch(API, {
     method: 'POST',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify({ api: acao, parametros: parametros || {} })
+    body: JSON.stringify({ api: acao, parametros: comSenha(parametros) })
   })
   .then(function (r) { return r.text(); })
   .then(function (t) {
     var o = JSON.parse(String(t).trim());
-    if (o && o.erro) throw new Error(o.erro);
+    if (o && o.erro) throw erroDoMotor(o);
     return o;
   });
 }
@@ -810,7 +827,50 @@ function cabecaFila() {
     '</div>';
 }
 
+/* A recepção mexe em dados de qualquer família: só com a senha da equipe. */
 function telaFila() {
+  if (!ler(CHAVE_SENHA, '')) { telaSenhaEquipe(); return; }
+  telaFilaBusca();
+}
+
+function telaSenhaEquipe(msg) {
+  var h = cabecaFila();
+  h += '<div id="msg"></div>';
+  h += '<div class="painel-form">';
+  h += '<label for="senhaEq">Senha da equipe</label>';
+  h += '<input id="senhaEq" type="password" autocomplete="off" autocapitalize="characters">';
+  h += '<div class="fila-dica">É pedida uma vez neste celular.</div>';
+  h += '</div>';
+  h += '<button class="btn btn-azul" id="senhaOk">Entrar na recepção</button>';
+  app.innerHTML = h;
+  if (msg) aviso(msg, true);
+  document.getElementById('voltaFila').onclick = function () { telaSalas(); };
+  var inp = document.getElementById('senhaEq');
+  inp.focus();
+  inp.onkeydown = function (e) { if (e.key === 'Enter') document.getElementById('senhaOk').click(); };
+  document.getElementById('senhaOk').onclick = function () {
+    var v = inp.value.trim();
+    if (!v) { aviso('Digite a senha da equipe.', true); return; }
+    var b = document.getElementById('senhaOk');
+    b.disabled = true; b.textContent = 'Conferindo…';
+    chamar('senhaEquipe', { senhaEquipe: v }).then(function () {
+      guardar(CHAVE_SENHA, v);
+      telaFilaBusca();
+    }).catch(function (e) {
+      b.disabled = false; b.textContent = 'Entrar na recepção';
+      aviso(e.message, true);
+    });
+  };
+}
+
+/* Qualquer chamada da recepção que voltar "senha errada" (a senha foi
+ * trocada na Config) cai aqui e pede de novo. */
+function erroNaFila(e) {
+  if (e && e.codigo === 'SENHA_EQUIPE') { telaSenhaEquipe('A senha da equipe mudou. Digite a nova.'); return true; }
+  return false;
+}
+
+function telaFilaBusca() {
   var h = cabecaFila();
   h += '<div id="msg"></div>';
   h += '<div class="fila-culto">Culto: <b>' + esc(cultoEscolhido || cultoSugerido || '—') + '</b></div>';
@@ -877,6 +937,7 @@ function buscarFila(termo) {
       b.onclick = function () { abrirFila(b.getAttribute('data-fila')); };
     });
   }).catch(function (e) {
+    if (erroNaFila(e)) return;
     box.innerHTML = '<div class="erro-box">' + esc(e.message) + '</div>';
   });
 }
@@ -914,11 +975,23 @@ function abrirFila(id) {
     return;
   }
 
-  // pede o WhatsApp do dia: obrigatório e prevalece sobre o do cadastro
+  // confere o rosto antes de liberar
+  h += '<div class="fila-rosto" id="filaRosto"><div class="carregando">Carregando a foto…</div></div>';
+  h += '<div class="fila-dica centro">Confira se é a mesma criança da foto.</div>';
+
+  // quem trouxe hoje (tia, avó, vizinha…) — fica registrado no check-in
   h += '<div class="painel-form">';
-  h += '<label for="filaTel">WhatsApp de hoje</label>';
+  h += '<label for="filaQuem">Quem trouxe hoje</label>';
+  h += '<input id="filaQuem" autocomplete="off" placeholder="Nome de quem está trazendo">';
+  h += '<label for="filaPar">Parentesco</label>';
+  h += '<input id="filaPar" list="listaPar" autocomplete="off" placeholder="Mãe, pai, tia, avó…">';
+  h += '<datalist id="listaPar"><option value="Mãe"><option value="Pai"><option value="Avó">' +
+       '<option value="Avô"><option value="Tia"><option value="Tio"><option value="Irmã">' +
+       '<option value="Irmão"><option value="Madrinha"><option value="Padrinho"><option value="Amiga da família"></datalist>';
+  // pede o WhatsApp do dia: obrigatório e prevalece sobre o do cadastro
+  h += '<label for="filaTel">WhatsApp de quem trouxe</label>';
   h += '<input id="filaTel" type="tel" inputmode="numeric" placeholder="(35) 99999-9999">';
-  h += '<div class="fila-dica">Serve para chamar o responsável se precisar.</div>';
+  h += '<div class="fila-dica">Serve para chamar quem trouxe se a criança precisar.</div>';
   h += '</div>';
   h += '<button class="btn btn-azul" id="filaOk">Fazer check-in</button>';
   h += '<button class="btn btn-claro" id="filaVolta">← Voltar</button>';
@@ -930,29 +1003,62 @@ function abrirFila(id) {
     var v = soDigitos(tel.value).slice(0, 11);
     tel.value = bonito(v);
   };
-  tel.focus();
+  document.getElementById('filaQuem').focus();
+
+  chamar('lerFoto', { id: c.id, quem: eu || '' }).then(function (r) {
+    var box = document.getElementById('filaRosto');
+    if (!box) return;
+    box.innerHTML = r.foto
+      ? '<img src="data:image/jpeg;base64,' + esc(String(r.foto).replace(/^data:[^,]+,/, '')) + '" alt="">'
+      : '<div class="fila-dica">Sem foto no cadastro.</div>';
+  }).catch(function (e) {
+    if (erroNaFila(e)) return;
+    var box = document.getElementById('filaRosto');
+    if (box) box.innerHTML = '<div class="fila-dica">Não consegui carregar a foto.</div>';
+  });
 
   document.getElementById('filaVolta').onclick = function () { telaFila(); };
   document.getElementById('filaOk').onclick = function () {
+    var quem = document.getElementById('filaQuem').value.trim();
+    var parentesco = document.getElementById('filaPar').value.trim();
     var t = soDigitos(tel.value);
+    if (!quem) { aviso('Informe quem trouxe a criança hoje.', true); return; }
+    if (!parentesco) { aviso('Informe o parentesco de quem trouxe.', true); return; }
     if (t.length < 10) { aviso('Informe o WhatsApp com DDD.', true); return; }
-    fazerCheckinFila(c.id, t);
+    fazerCheckinFila(c.id, t, quem, parentesco);
   };
 }
 
-function fazerCheckinFila(id, telefone) {
+function fazerCheckinFila(id, telefone, trazidoPor, parentesco) {
   var botao = document.getElementById('filaOk');
   if (botao) { botao.disabled = true; botao.textContent = 'Registrando…'; }
 
-  var par = { id: id, culto: cultoEscolhido || cultoSugerido };
+  var par = { id: id, culto: cultoEscolhido || cultoSugerido, quem: eu || '' };
   if (telefone) par.telefone = telefone;
+  if (trazidoPor) { par.trazidoPor = trazidoPor; par.parentescoTrouxe = parentesco || ''; }
 
   chamar('checkin', par).then(function (r) {
+    r.trazidoPor = trazidoPor || '';
+    r.parentescoTrouxe = parentesco || '';
     telaFilaPronto(r);
   }).catch(function (e) {
     if (botao) { botao.disabled = false; botao.textContent = 'Fazer check-in'; }
+    if (erroNaFila(e)) return;
     aviso(e.message, true);
   });
+}
+
+/* Mensagem pronta para os pais quando outra pessoa trouxe.
+ * Começa por "está tudo bem" — nunca assustar. */
+function linkAvisoPais(r) {
+  var tel = soDigitos(r.whatsResponsavel);
+  if (tel.length < 10) return '';
+  if (tel.length <= 11) tel = '55' + tel;
+  var txt = 'Olá' + (r.responsavel ? ', ' + String(r.responsavel).split(' ')[0] : '') + '! ' +
+    'Está tudo bem 😊 ' + nomeCurto(r.nome) + ' fez check-in no Lagoinha Kids hoje' +
+    (r.trazidoPor ? ', trazida(o) por ' + r.trazidoPor + (r.parentescoTrouxe ? ' (' + r.parentescoTrouxe + ')' : '') : '') +
+    '. Sala: ' + (r.sala || '') + '. Código do dia para a retirada: ' + (r.codigo || '') + '.';
+  return 'https://wa.me/' + tel + '?text=' + encodeURIComponent(txt);
 }
 
 function telaFilaPronto(r) {
@@ -966,8 +1072,14 @@ function telaFilaPronto(r) {
   h += '<div class="fila-cod-nome">' + esc(nomeCurto(r.nome)) + '</div>';
   h += '<div class="fila-cod-sala">' + esc(r.sala) + '</div>';
   h += '<div class="fila-cod-num">' + esc(r.codigo) + '</div>';
-  h += '<div class="fila-cod-leg">Mostre este código ao responsável</div>';
+  h += '<div class="fila-cod-leg">Mostre este código a quem trouxe</div>';
   h += '</div>';
+
+  var link = linkAvisoPais(r);
+  if (link) {
+    h += '<a class="btn btn-verde" id="filaAvisa" href="' + esc(link) + '" target="_blank" rel="noopener">' +
+         'Avisar ' + esc(String(r.responsavel || 'o responsável').split(' ')[0]) + ' no WhatsApp</a>';
+  }
 
   h += '<button class="btn btn-azul" id="filaOutro">Receber outra criança</button>';
   h += '<button class="btn btn-claro" id="filaSair">← Voltar às salas</button>';
@@ -1076,6 +1188,7 @@ function salvarCadastroFila() {
     telaFilaPronto(r);
   }).catch(function (e) {
     b.disabled = false; b.textContent = 'Salvar e fazer check-in';
+    if (erroNaFila(e)) return;
     aviso(e.message, true);
   });
 }

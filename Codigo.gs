@@ -169,6 +169,10 @@ function preparar() {
   garantirColuna(ABA_CHECKINS, 'Retirado por');
   garantirColuna(ABA_CHECKINS, 'Parentesco de quem retirou');
   garantirColuna(ABA_PRESENCAS, 'Voluntários na aula');
+  garantirColuna(ABA_FAMILIAS, COL_PIN);
+  garantirColuna(ABA_CHECKINS, 'Trazido por');
+  garantirColuna(ABA_CHECKINS, 'Parentesco de quem trouxe');
+  garantirAba(ABA_ACESSOS, CAB_ACESSOS);
 
   var r = garantirCodigos();     // código permanente para quem ainda não tem
   var f = migrarFamilias();      // cria a família de quem já estava na base
@@ -190,6 +194,7 @@ function doGet(e) {
     saida = rotear(acao, (e && e.parameter) || {});
   } catch (err) {
     saida = { erro: err && err.message ? err.message : String(err) };
+    if (err && err.codigo) saida.codigo = err.codigo;
   }
   return ContentService
     .createTextOutput(JSON.stringify(saida))
@@ -209,6 +214,7 @@ function doPost(e) {
     saida = rotear(acao, corpo.parametros || corpo || {});
   } catch (err) {
     saida = { erro: err && err.message ? err.message : String(err) };
+    if (err && err.codigo) saida.codigo = err.codigo;
   }
   return ContentService
     .createTextOutput(JSON.stringify(saida))
@@ -217,44 +223,80 @@ function doPost(e) {
 
 
 function rotear(acao, p) {
+  p = p || {};
   switch (acao) {
     /* base */
     case 'salas':     return { salas: listaDeSalas() };
     case 'cultos':    return { cultos: cultosAtuais(), sugerido: cultoSugerido() };
     case 'equipe':    return lerEquipe();
 
-    /* família */
-    case 'entrar':          return entrar(p);
-    case 'familia':         return dadosFamilia(p);
-    case 'atualizarFamilia': return atualizarFamilia(p);
-    case 'adicionarCrianca': return adicionarCrianca(p);
-    case 'atualizarCrianca': return atualizarCrianca(p);
-    case 'desativarCrianca': return desativarCrianca(p);
-    case 'autorizados':      return listarAutorizados(p);
-    case 'salvarAutorizado': return salvarAutorizado(p);
-    case 'excluirAutorizado': return excluirAutorizado(p);
-    case 'imagem':           return salvarImagem(p);
-    case 'foto':             return salvarFoto(p);
-    case 'lerFoto':          return lerFoto(p);
+    /* acesso dos pais: WhatsApp + PIN */
+    case 'entrar':     return entrar(p);
+    case 'login':      return loginFamilia(p);
+    case 'definirPin': return definirPinComEquipe(p);
+    case 'trocarPin':  return trocarPin(p);
 
-    /* visitante */
-    case 'cadastrar':        return cadastrar(p);
+    /* família — só com o token de quem entrou com o PIN */
+    case 'familia': {
+      var fam1 = exigirFamilia(p);
+      return dadosFamilia({ id: fam1.id });
+    }
+    case 'atualizarFamilia': {
+      var fam2 = exigirFamilia(p);
+      p.id = fam2.id; delete p.telefone;
+      return atualizarFamilia(p);
+    }
+    case 'adicionarCrianca': {
+      var fam3 = exigirFamilia(p);
+      p.familia = fam3.id;
+      return adicionarCrianca(p);
+    }
+    case 'atualizarCrianca':  exigirCriancaDaFamilia(p, p.id); return atualizarCrianca(p);
+    case 'desativarCrianca':  exigirCriancaDaFamilia(p, p.id); return desativarCrianca(p);
+    case 'imagem':            exigirCriancaDaFamilia(p, p.id); return salvarImagem(p);
+    case 'estouIndo':         exigirCriancaDaFamilia(p, p.id); return avisarEstouIndo(p);
+    case 'checkout':          exigirCriancaDaFamilia(p, p.id); return fazerCheckout(p);
+    case 'autorizados':
+    case 'salvarAutorizado':
+    case 'excluirAutorizado': {
+      var fam4 = exigirFamilia(p);
+      p.familia = fam4.id;
+      if (p.crianca) exigirCriancaDaFamilia(p, p.crianca);
+      if (acao === 'autorizados') return listarAutorizados(p);
+      if (acao === 'salvarAutorizado') return salvarAutorizado(p);
+      return excluirAutorizado(p);
+    }
+    case 'checkinVarias': {
+      String(p.ids || '').split(/[,;]/).forEach(function (id) {
+        if (String(id).trim()) exigirCriancaDaFamilia(p, String(id).trim());
+      });
+      return checkinVarias(p);
+    }
 
-    /* culto */
-    case 'buscarFila':    return buscarNaFila(p);
-    case 'checkin':       return fazerCheckin(p);
-    case 'checkinVarias': return checkinVarias(p);
-    case 'checkout':      return fazerCheckout(p);
-    case 'dia':           return resumoDoDia();
-    case 'presencas':     return atualizarPresencas();
+    /* foto: a família (token) ou a recepção (senha da equipe) */
+    case 'foto':    exigirFamiliaOuEquipe(p, p.id); return salvarFoto(p);
+    case 'lerFoto': {
+      var famFoto = exigirFamiliaOuEquipe(p, p.id);
+      if (!famFoto) registrarFotoVista(p);   // recepção: fica registrado quem abriu
+      return lerFoto(p);
+    }
+
+    /* cadastro: família nova cria o PIN; família existente precisa do token */
+    case 'cadastrar': return cadastrarComAcesso(p);
+
+    /* recepção — só com a senha da equipe */
+    case 'buscarFila':  conferirSenhaEquipe(p.senhaEquipe); return buscarNaFila(p);
+    case 'checkin':     conferirSenhaEquipe(p.senhaEquipe); return checkinPelaRecepcao(p);
+    case 'senhaEquipe': conferirSenhaEquipe(p.senhaEquipe); return { ok: true };
+    case 'chamados':    conferirSenhaEquipe(p.senhaEquipe); return lerChamados(p);
+    case 'dia':         conferirSenhaEquipe(p.senhaEquipe); return resumoDoDia();
+    case 'presencas':   conferirSenhaEquipe(p.senhaEquipe); return atualizarPresencas();
 
     /* voluntário */
     case 'sala':       return listaDaSala(p);
     case 'observacao': return gravarObservacao(p);
     case 'historico':  return lerHistorico(p);
     case 'chamar':     return chamarResponsavel(p);
-    case 'estouIndo':  return avisarEstouIndo(p);
-    case 'chamados':   return lerChamados(p);
     case 'fecharChamado': return fecharChamado(p);
     case 'saida':      return marcarSaida(p);
     case 'confirmarPresenca': return confirmarPresenca(p);
@@ -268,9 +310,289 @@ function rotear(acao, p) {
     case 'aula':       return gravarAula(p);
     case 'aulaHoje':   return lerAulaDeHoje(p);
 
-    case 'preparar': return { ok: true, msg: preparar() };
+    case 'preparar': conferirSenhaEquipe(p.senhaEquipe); return { ok: true, msg: preparar() };
     default:         return { erro: 'Ação desconhecida: ' + acao };
   }
+}
+
+
+/* ==========================================================
+ * ACESSO DOS PAIS — WhatsApp + PIN de 6 números
+ * ----------------------------------------------------------
+ * - O PIN nunca fica legível: na aba Familias vai só "sal$hash".
+ * - Quem acerta o PIN recebe um TOKEN assinado, guardado no
+ *   celular ("lembrar este celular"). Vale VALIDADE_TOKEN_DIAS.
+ *   Trocar o PIN invalida todos os tokens antigos da família.
+ * - 5 PINs errados bloqueiam aquele WhatsApp por 15 minutos.
+ * - Esqueceu o PIN: o voluntário digita a SENHA DA EQUIPE
+ *   (aba Config, chave "Senha da equipe") e o pai cria outro.
+ *   Ou o dono apaga a célula do PIN na planilha.
+ * - Toda criação/redefinição de PIN fica na aba Acessos.
+ * ========================================================== */
+var COL_PIN = 'PIN (protegido)';
+var ABA_ACESSOS = 'Acessos';
+var CAB_ACESSOS = ['Quando', 'Família', 'Responsável', 'O que aconteceu'];
+var TENTATIVAS_PIN = 5;
+var TENTATIVAS_EQUIPE = 10;
+var BLOQUEIO_SEGUNDOS = 900;
+var VALIDADE_TOKEN_DIAS = 180;
+
+function erroCom(codigo, msg) {
+  var e = new Error(msg);
+  e.codigo = codigo;
+  return e;
+}
+
+function hashTexto(t) {
+  var b = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(t), Utilities.Charset.UTF_8);
+  return Utilities.base64EncodeWebSafe(b).replace(/=+$/, '');
+}
+
+function pinValido(pin) { return /^\d{6}$/.test(String(pin || '')); }
+
+function pinFraco(pin) {
+  var s = String(pin || '');
+  if (/^(\d)\1{5}$/.test(s)) return true;                  // 000000, 111111…
+  if ('0123456789'.indexOf(s) >= 0) return true;           // 123456
+  if ('9876543210'.indexOf(s) >= 0) return true;           // 654321
+  return false;
+}
+
+function gerarHashPin(pin) {
+  var sal = Utilities.getUuid().replace(/-/g, '').slice(0, 16);
+  return sal + '$' + hashTexto(sal + ':' + pin);
+}
+
+function confereHashPin(guardado, pin) {
+  var s = String(guardado || '');
+  var i = s.indexOf('$');
+  if (i < 1) return false;
+  return hashTexto(s.slice(0, i) + ':' + String(pin || '')) === s.slice(i + 1);
+}
+
+function segredoDoMotor() {
+  var pr = PropertiesService.getScriptProperties();
+  var s = pr.getProperty('SEGREDO_TOKEN');
+  if (!s) {
+    s = Utilities.getUuid() + Utilities.getUuid();
+    pr.setProperty('SEGREDO_TOKEN', s);
+  }
+  return s;
+}
+
+function assinar(txt) {
+  var b = Utilities.computeHmacSha256Signature(String(txt), segredoDoMotor());
+  return Utilities.base64EncodeWebSafe(b).replace(/=+$/, '');
+}
+
+function marcaDoPin(guardado) { return hashTexto('marca:' + guardado).slice(0, 10); }
+
+function gerarToken(fam) {
+  var exp = Date.now() + VALIDADE_TOKEN_DIAS * 86400000;
+  var corpo = fam.id + '.' + exp + '.' + marcaDoPin(fam.pin);
+  return corpo + '.' + assinar(corpo);
+}
+
+function familiaDoToken(token) {
+  var partes = String(token || '').split('.');
+  if (partes.length !== 4) return null;
+  var corpo = partes.slice(0, 3).join('.');
+  if (assinar(corpo) !== partes[3]) return null;
+  if (!(Number(partes[1]) > Date.now())) return null;
+  var fam = lerFamilias().filter(function (f) { return f.id === partes[0]; })[0];
+  if (!fam || !fam.pin || fam.ativo === false) return null;
+  if (marcaDoPin(fam.pin) !== partes[2]) return null;   // PIN trocado depois
+  return fam;
+}
+
+function exigirFamilia(p) {
+  var fam = familiaDoToken(p && p.token);
+  if (!fam) throw erroCom('LOGIN', 'Entre de novo com o seu WhatsApp e o seu PIN.');
+  return fam;
+}
+
+function exigirCriancaDaFamilia(p, idCrianca) {
+  var fam = exigirFamilia(p);
+  var c = acharCrianca(String(idCrianca || '').trim());
+  if (!c || c.familia !== fam.id) throw new Error('Esta criança não é da sua família.');
+  return fam;
+}
+
+function exigirFamiliaOuEquipe(p, idCrianca) {
+  if (p && p.senhaEquipe) { conferirSenhaEquipe(p.senhaEquipe); return null; }
+  return exigirCriancaDaFamilia(p, idCrianca);
+}
+
+/* --- trava de tentativas (CacheService: some sozinha em 15 min) --- */
+function errosEm(chave) {
+  return parseInt(CacheService.getScriptCache().get(chave) || '0', 10) || 0;
+}
+function somarErro(chave) {
+  var n = errosEm(chave) + 1;
+  CacheService.getScriptCache().put(chave, String(n), BLOQUEIO_SEGUNDOS);
+  return n;
+}
+function zerarErros(chave) { CacheService.getScriptCache().remove(chave); }
+
+/* --- senha da equipe: só na aba Config, nunca no código do site --- */
+function normalizarSenha(s) { return String(s || '').toUpperCase().replace(/\s+/g, ''); }
+
+function conferirSenhaEquipe(senha) {
+  var certa = configValor('Senha da equipe');
+  if (!certa) throw new Error('A senha da equipe ainda não foi definida na aba Config.');
+  var chave = 'erro:equipe';
+  if (errosEm(chave) >= TENTATIVAS_EQUIPE) {
+    throw new Error('Muitas tentativas erradas da senha da equipe. Aguarde 15 minutos.');
+  }
+  if (!senha || normalizarSenha(senha) !== normalizarSenha(certa)) {
+    somarErro(chave);
+    throw erroCom('SENHA_EQUIPE', 'Senha da equipe incorreta.');
+  }
+  return true;
+}
+
+function registrarAcesso(fam, oQue) {
+  try {
+    var aba = garantirAba(ABA_ACESSOS, CAB_ACESSOS);
+    comTrava(function () {
+      aba.appendRow([new Date(), fam ? fam.id : '', fam ? fam.responsavel : '', oQue]);
+    });
+  } catch (e) { /* o registro nunca impede o acesso */ }
+}
+
+/* Toda foto aberta pela recepção fica na aba Acessos: quem, quando, qual criança. */
+function registrarFotoVista(p) {
+  try {
+    var c = acharCrianca(String(p.id || '').trim());
+    var aba = garantirAba(ABA_ACESSOS, CAB_ACESSOS);
+    comTrava(function () {
+      aba.appendRow([new Date(), c ? c.familia : '', c ? c.nome : String(p.id || ''),
+        'Foto aberta na recepção por ' + (String(p.quem || '').trim() || 'voluntário sem nome')]);
+    });
+  } catch (e) { /* o registro nunca impede a conferência */ }
+}
+
+function gravarPinDaFamilia(fam, pin) {
+  garantirColuna(ABA_FAMILIAS, COL_PIN);
+  var aba = planilha().getSheetByName(ABA_FAMILIAS);
+  var cab = aba.getRange(1, 1, 1, aba.getLastColumn()).getValues()[0];
+  var col = acharColuna(cab, [COL_PIN]);
+  if (col < 0) throw new Error('Não achei a coluna do PIN na aba Familias.');
+  var guardado = gerarHashPin(pin);
+  comTrava(function () { aba.getRange(fam.linha, col + 1).setValue(guardado); });
+  fam.pin = guardado;
+  return fam;
+}
+
+function chaveTentativa(tel) { return 'erro:pin:' + soDigitos(tel).slice(-11); }
+
+/* Primeira tela: só diz se o WhatsApp existe e se já tem PIN.
+ * NÃO devolve nomes nem dados — isso só depois do PIN. */
+function entrar(p) {
+  var tel = soDigitos(p.telefone);
+  if (tel.length < 10) throw new Error('Informe o WhatsApp com DDD.');
+  var familia = acharFamiliaPorTelefone(tel);
+  if (!familia) return { encontrou: false };
+  return { encontrou: true, temPin: !!familia.pin };
+}
+
+function loginFamilia(p) {
+  var tel = soDigitos(p.telefone);
+  if (tel.length < 10) throw new Error('Informe o WhatsApp com DDD.');
+  var chave = chaveTentativa(tel);
+  if (errosEm(chave) >= TENTATIVAS_PIN) {
+    throw new Error('PIN errado muitas vezes. Aguarde 15 minutos ou peça ajuda a um voluntário.');
+  }
+  var fam = acharFamiliaPorTelefone(tel);
+  if (!fam) { somarErro(chave); throw new Error('WhatsApp ou PIN não confere.'); }
+  if (!fam.pin) {
+    throw erroCom('SEM_PIN', 'Este cadastro ainda não tem PIN. Peça a um voluntário para liberar o primeiro acesso.');
+  }
+  if (!confereHashPin(fam.pin, String(p.pin || '').trim())) {
+    var n = somarErro(chave);
+    var resta = TENTATIVAS_PIN - n;
+    throw new Error(resta > 0
+      ? 'PIN incorreto. ' + (resta === 1 ? 'Resta 1 tentativa.' : 'Restam ' + resta + ' tentativas.')
+      : 'PIN errado muitas vezes. Aguarde 15 minutos ou peça ajuda a um voluntário.');
+  }
+  zerarErros(chave);
+  return { ok: true, token: gerarToken(fam), familia: fam.id, responsavel: fam.responsavel };
+}
+
+/* Primeiro acesso de família importada OU esqueci o PIN:
+ * o voluntário digita a senha da equipe no celular do pai. */
+function definirPinComEquipe(p) {
+  conferirSenhaEquipe(p.senhaEquipe);
+  var pin = String(p.pin || '').trim();
+  if (!pinValido(pin)) throw new Error('O PIN precisa ter 6 números.');
+  if (pinFraco(pin)) throw new Error('Esse PIN é fácil demais. Escolha outro.');
+  var fam = acharFamiliaPorTelefone(p.telefone);
+  if (!fam) throw new Error('Não encontrei esse WhatsApp.');
+  var tinha = !!fam.pin;
+  gravarPinDaFamilia(fam, pin);
+  zerarErros(chaveTentativa(fam.telefone));
+  registrarAcesso(fam, tinha ? 'PIN redefinido com a senha da equipe' : 'Primeiro PIN criado com a senha da equipe');
+  return { ok: true, token: gerarToken(fam), familia: fam.id, responsavel: fam.responsavel };
+}
+
+/* O próprio pai troca o PIN (precisa estar logado e saber o atual). */
+function trocarPin(p) {
+  var fam = exigirFamilia(p);
+  if (!confereHashPin(fam.pin, String(p.pinAtual || '').trim())) throw new Error('O PIN atual não confere.');
+  var pin = String(p.pinNovo || '').trim();
+  if (!pinValido(pin)) throw new Error('O PIN precisa ter 6 números.');
+  if (pinFraco(pin)) throw new Error('Esse PIN é fácil demais. Escolha outro.');
+  gravarPinDaFamilia(fam, pin);
+  registrarAcesso(fam, 'PIN trocado pelo responsável');
+  return { ok: true, token: gerarToken(fam) };
+}
+
+/* Cadastro com regra de acesso:
+ *  - família NOVA pelo site dos pais: cria o PIN junto e já sai logada;
+ *  - família que JÁ EXISTE: precisa do token dela (pai logado);
+ *  - recepção (senha da equipe): pode cadastrar sem PIN; o pai cria depois. */
+function cadastrarComAcesso(p) {
+  var equipe = false;
+  if (p.senhaEquipe) { conferirSenhaEquipe(p.senhaEquipe); equipe = true; }
+  var existente = acharFamiliaPorTelefone(p.telefone);
+  if (existente && !equipe) {
+    var logada = familiaDoToken(p.token);
+    if (!logada || logada.id !== existente.id) {
+      throw erroCom('JA_TEM', 'Este WhatsApp já tem cadastro. Entre com o seu PIN para adicionar uma criança.');
+    }
+  }
+  var pin = String(p.pin || '').trim();
+  if (!existente && !equipe) {
+    if (!pinValido(pin)) throw new Error('Crie um PIN de 6 números.');
+    if (pinFraco(pin)) throw new Error('Esse PIN é fácil demais. Escolha outro.');
+  }
+  delete p.pin;   // o PIN nunca vai para o cadastro em texto
+  var r = cadastrar(p);
+  if (!existente && pinValido(pin) && !pinFraco(pin)) {
+    var fam = lerFamilias().filter(function (f) { return f.id === r.familia; })[0];
+    if (fam) { gravarPinDaFamilia(fam, pin); r.token = gerarToken(fam); }
+  } else if (existente && !equipe) {
+    r.token = p.token;
+  }
+  return r;
+}
+
+/* Check-in feito pela recepção (quem trouxe não é o responsável,
+ * ou a família chegou sem o celular). Registra quem trouxe e
+ * devolve o WhatsApp do responsável para o voluntário avisar. */
+function checkinPelaRecepcao(p) {
+  if (p.trazidoPor) {
+    garantirColuna(ABA_CHECKINS, 'Trazido por');
+    garantirColuna(ABA_CHECKINS, 'Parentesco de quem trouxe');
+  }
+  var r = fazerCheckin(p);
+  var c = acharCrianca(r.id);
+  var fam = c ? lerFamilias().filter(function (f) { return f.id === c.familia; })[0] : null;
+  if (fam) {
+    r.responsavel = fam.responsavel;
+    r.whatsResponsavel = fam.telefone;
+  }
+  return r;
 }
 
 
@@ -685,6 +1007,7 @@ function lerFamilias() {
   var cVisit = acharColuna(cab, ['visitante']);
   var cLgpd = acharColuna(cab, ['lgpd']);
   var cAtivo = acharColuna(cab, ['ativo']);
+  var cPin = acharColuna(cab, [COL_PIN]);
 
   var out = [];
   for (var i = 1; i < d.length; i++) {
@@ -704,7 +1027,8 @@ function lerFamilias() {
       visitas: cVis >= 0 ? parseInt(l[cVis], 10) || 0 : 0,
       visitante: cVisit >= 0 ? ehSim(l[cVisit], false) : false,
       lgpd: cLgpd >= 0 ? String(l[cLgpd] || '').trim() : '',
-      ativo: cAtivo >= 0 ? ehSim(l[cAtivo], true) : true
+      ativo: cAtivo >= 0 ? ehSim(l[cAtivo], true) : true,
+      pin: cPin >= 0 ? String(l[cPin] || '').trim() : ''
     });
   }
   return out;
@@ -1272,26 +1596,6 @@ function excluirAutorizado(p) {
  * O telefone sozinho não basta: pede o código de uma das
  * crianças. Assim ninguém abre o cadastro de outra família.
  * ========================================================== */
-function entrar(p) {
-  var tel = soDigitos(p.telefone);
-  if (tel.length < 10) throw new Error('Informe o WhatsApp com DDD.');
-
-  var familia = acharFamiliaPorTelefone(tel);
-  if (!familia) return { encontrou: false };
-
-  var filhos = porFamilia(familia.id);
-
-  // devolve só os nomes, para o pai reconhecer a família
-  return {
-    encontrou: true,
-    familia: familia.id,
-    responsavel: familia.responsavel,
-    criancas: filhos.map(function (c) {
-      return { id: c.id, nome: c.nome, sala: c.sala, idade: c.idade };
-    })
-  };
-}
-
 /* Busca para a recepção (fila).
  * Devolve o mínimo para reconhecer a criança: nome, sala, idade.
  * Nunca devolve telefone, endereço, alergia nem foto.
@@ -1617,6 +1921,10 @@ function abrirCheckin(params) {
   poe(['whatsapp do dia'], telDia);
   poe(['retirado por'], '');
   poe(['parentesco de quem retirou'], '');
+  if (params.trazidoPor) {
+    poe(['trazido por'], String(params.trazidoPor).trim());
+    poe(['parentesco de quem trouxe'], String(params.parentescoTrouxe || '').trim());
+  }
 
   // Grava sob trava. Usa appendRow (o servidor calcula a linha) e não
   // getLastRow(): o getLastRow vinha com valor em cache dentro de cada

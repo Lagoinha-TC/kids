@@ -12,6 +12,7 @@ var API = (typeof KIDS_API !== 'undefined') ? KIDS_API : '';
 var CHAVE_TEL = 'kids.pai.telefone';
 var CHAVE_FAM = 'kids.pai.familia';
 var CHAVE_COD = 'kids.pai.codigo';
+var CHAVE_TOKEN = 'kids.pai.token';   // "lembrar este celular" depois do PIN
 
 var app = document.getElementById('app');
 var cultos = ['Culto Fé', 'Família Manhã', 'Família Noite', 'Outro'];
@@ -47,7 +48,25 @@ function bonito(t) {
   if (d.length === 10) return '(' + d.slice(0, 2) + ') ' + d.slice(2, 6) + '-' + d.slice(6);
   return d;
 }
+function comToken(dados) {
+  var d = {};
+  Object.keys(dados || {}).forEach(function (k) { d[k] = dados[k]; });
+  var tk = ler(CHAVE_TOKEN, '');
+  if (tk && !d.token) d.token = tk;
+  return d;
+}
+function erroDoMotor(o) {
+  var e = new Error(o.erro);
+  e.codigo = o.codigo || '';
+  if (e.codigo === 'LOGIN') {
+    // o celular perdeu o acesso (PIN trocado ou sessão vencida)
+    limpar();
+    setTimeout(function () { telaEntrar('Por segurança, entre de novo com o seu WhatsApp e o seu PIN.'); }, 0);
+  }
+  return e;
+}
 function chamar(acao, dados) {
+  dados = comToken(dados);
   var qs = 'api=' + encodeURIComponent(acao);
   if (dados) {
     Object.keys(dados).forEach(function (k) {
@@ -59,7 +78,7 @@ function chamar(acao, dados) {
     .then(function (r) { return r.text(); })
     .then(function (t) {
       var o = JSON.parse(String(t).trim());
-      if (o && o.erro) throw new Error(o.erro);
+      if (o && o.erro) throw erroDoMotor(o);
       return o;
     });
 }
@@ -68,7 +87,35 @@ function ler(k, p) {
   try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : p; } catch (e) { return p; }
 }
 function limpar() {
-  try { localStorage.removeItem(CHAVE_FAM); localStorage.removeItem(CHAVE_COD); } catch (e) {}
+  try {
+    localStorage.removeItem(CHAVE_FAM);
+    localStorage.removeItem(CHAVE_COD);
+    localStorage.removeItem(CHAVE_TOKEN);
+  } catch (e) {}
+}
+
+/* mesmas regras do motor: 6 números, sem sequência óbvia */
+function problemaDoPin(pin, conf) {
+  if (!/^\d{6}$/.test(pin)) return 'O PIN precisa ter 6 números.';
+  if (/^(\d)\1{5}$/.test(pin) || '0123456789'.indexOf(pin) >= 0 || '9876543210'.indexOf(pin) >= 0) {
+    return 'Esse PIN é fácil demais. Escolha outro.';
+  }
+  if (conf !== undefined && pin !== conf) return 'Os dois PINs não são iguais.';
+  return '';
+}
+function campoPin(id, rotulo, auto) {
+  return '<label for="' + id + '">' + rotulo + '</label>' +
+    '<input id="' + id + '" class="campo-pin" type="password" inputmode="numeric" ' +
+    'pattern="[0-9]*" maxlength="6" autocomplete="' + (auto || 'off') + '" placeholder="••••••">';
+}
+function soSeisDigitos(id) {
+  var el = document.getElementById(id);
+  if (el) el.oninput = function () { el.value = soDigitos(el.value).slice(0, 6); };
+}
+function entrouNaConta(r, tel) {
+  guardar(CHAVE_TOKEN, r.token);
+  guardar(CHAVE_FAM, r.familia);
+  if (tel) guardar(CHAVE_TEL, tel);
 }
 function aviso(msg, erro) {
   var c = document.getElementById('msg');
@@ -150,32 +197,152 @@ function telaInicio() {
 /* ==========================================================
    FLUXO — JÁ SOU CADASTRADO
    ========================================================== */
-function telaEntrar() {
+function telaEntrar(mensagem) {
   var h = '';
-  h += cabeca('Já sou cadastrado', telaInicio);
+  h += cabeca('Já tenho cadastro', telaInicio);
   h += '<div id="msg"></div>';
 
   h += '<div class="painel-form">';
   h += '<label for="tel">Seu WhatsApp</label>';
-  h += '<input id="tel" type="tel" inputmode="tel" placeholder="(00) 00000-0000" autocomplete="tel">';
+  h += '<input id="tel" type="tel" inputmode="tel" placeholder="(00) 00000-0000" autocomplete="tel" value="' +
+       esc(bonito(ler(CHAVE_TEL, ''))) + '">';
   h += '<div class="acoes-form"><button class="btn btn-azul" id="btnIr">Continuar</button></div>';
   h += '</div>';
 
   app.innerHTML = h;
+  if (mensagem) aviso(mensagem, true);
   var campo = document.getElementById('tel');
   campo.focus();
   document.getElementById('btnIr').onclick = function () {
     var t = soDigitos(campo.value);
     if (t.length < 10) return aviso('Informe o WhatsApp com DDD.', true);
+    var b = document.getElementById('btnIr');
+    b.disabled = true; b.textContent = 'Procurando…';
     chamar('entrar', { telefone: t }).then(function (r) {
       if (!r.encontrou) {
-        aviso('Não encontrei esse número. Se for a primeira vez, use "Não tenho cadastro".', true);
+        b.disabled = false; b.textContent = 'Continuar';
+        aviso('Não encontrei esse número. Se for a primeira vez, volte e use "Não tenho cadastro".', true);
         return;
       }
       guardar(CHAVE_TEL, t);
-      guardar(CHAVE_FAM, r.familia);
+      if (r.temPin) telaPin(t);
+      else telaLiberarPin(t, false);
+    }).catch(function (e) {
+      b.disabled = false; b.textContent = 'Continuar';
+      aviso(e.message, true);
+    });
+  };
+}
+
+/* WhatsApp encontrado e com PIN: pede o PIN */
+function telaPin(tel) {
+  var h = '';
+  h += cabeca('Digite o seu PIN', function () { telaEntrar(); });
+  h += '<div id="msg"></div>';
+  h += '<div class="painel-form">';
+  h += '<div class="pin-tel">' + esc(bonito(tel)) + '</div>';
+  h += campoPin('pin', 'PIN de 6 números', 'current-password');
+  h += '<div class="acoes-form"><button class="btn btn-azul" id="btnPin">Entrar</button></div>';
+  h += '<p class="dica">Este celular fica conectado. Você não precisa digitar o PIN todo domingo.</p>';
+  h += '</div>';
+  h += '<button class="link-mini" id="esqueci">Esqueci o meu PIN</button>';
+
+  app.innerHTML = h;
+  soSeisDigitos('pin');
+  var campo = document.getElementById('pin');
+  campo.focus();
+  campo.onkeydown = function (e) { if (e.key === 'Enter') document.getElementById('btnPin').click(); };
+  document.getElementById('esqueci').onclick = function () { telaLiberarPin(tel, true); };
+  document.getElementById('btnPin').onclick = function () {
+    var pin = campo.value;
+    if (!/^\d{6}$/.test(pin)) return aviso('Digite os 6 números do PIN.', true);
+    var b = document.getElementById('btnPin');
+    b.disabled = true; b.textContent = 'Conferindo…';
+    chamar('login', { telefone: tel, pin: pin }).then(function (r) {
+      entrouNaConta(r, tel);
       telaFamilia(r.familia, '', true);
-    }).catch(function (e) { aviso(e.message, true); });
+    }).catch(function (e) {
+      b.disabled = false; b.textContent = 'Entrar';
+      campo.value = '';
+      if (e.codigo === 'SEM_PIN') { telaLiberarPin(tel, false); return; }
+      aviso(e.message, true);
+    });
+  };
+}
+
+/* Primeiro acesso (cadastro antigo, sem PIN) ou "esqueci o PIN".
+ * Um voluntário do Kids digita a senha da equipe neste celular. */
+function telaLiberarPin(tel, esqueci) {
+  var h = '';
+  h += cabeca(esqueci ? 'Criar um PIN novo' : 'Primeiro acesso', function () { telaEntrar(); });
+  h += '<div id="msg"></div>';
+  h += '<div class="aviso-neutro">' +
+       (esqueci
+         ? 'Para criar um PIN novo, <b>chame um voluntário do Kids</b>. Ele digita a senha da equipe aqui.'
+         : 'Seu cadastro já existe, mas ainda não tem PIN. <b>Chame um voluntário do Kids</b> para liberar o primeiro acesso.') +
+       '</div>';
+  h += '<div class="painel-form">';
+  h += '<div class="pin-tel">' + esc(bonito(tel)) + '</div>';
+  h += '<label for="senhaEq">Senha da equipe <span class="campo-nota">(o voluntário digita)</span></label>';
+  h += '<input id="senhaEq" type="password" autocomplete="off" autocapitalize="characters">';
+  h += campoPin('pin1', 'Crie o seu PIN de 6 números', 'new-password');
+  h += campoPin('pin2', 'Repita o PIN', 'new-password');
+  h += '<p class="dica">Não use datas de aniversário nem sequências como 123456.</p>';
+  h += '<div class="acoes-form"><button class="btn btn-azul" id="btnLib">Salvar PIN e entrar</button></div>';
+  h += '</div>';
+
+  app.innerHTML = h;
+  soSeisDigitos('pin1'); soSeisDigitos('pin2');
+  document.getElementById('senhaEq').focus();
+  document.getElementById('btnLib').onclick = function () {
+    var senha = document.getElementById('senhaEq').value.trim();
+    var p1 = document.getElementById('pin1').value;
+    var p2 = document.getElementById('pin2').value;
+    if (!senha) return aviso('O voluntário precisa digitar a senha da equipe.', true);
+    var prob = problemaDoPin(p1, p2);
+    if (prob) return aviso(prob, true);
+    var b = document.getElementById('btnLib');
+    b.disabled = true; b.textContent = 'Salvando…';
+    chamar('definirPin', { telefone: tel, pin: p1, senhaEquipe: senha }).then(function (r) {
+      entrouNaConta(r, tel);
+      telaFamilia(r.familia, '', true);
+    }).catch(function (e) {
+      b.disabled = false; b.textContent = 'Salvar PIN e entrar';
+      aviso(e.message, true);
+    });
+  };
+}
+
+/* Dentro da conta: o próprio responsável troca o PIN */
+function telaTrocarPin(idFamilia) {
+  var h = '';
+  h += cabeca('Trocar o meu PIN', function () { telaFamiliaEditar(idFamilia); });
+  h += '<div id="msg"></div>';
+  h += '<div class="painel-form">';
+  h += campoPin('pinA', 'PIN atual', 'current-password');
+  h += campoPin('pinN1', 'PIN novo', 'new-password');
+  h += campoPin('pinN2', 'Repita o PIN novo', 'new-password');
+  h += '<div class="acoes-form"><button class="btn btn-azul" id="btnTroca">Trocar PIN</button></div>';
+  h += '<p class="dica">Os outros celulares conectados à sua família vão pedir o PIN novo.</p>';
+  h += '</div>';
+  app.innerHTML = h;
+  soSeisDigitos('pinA'); soSeisDigitos('pinN1'); soSeisDigitos('pinN2');
+  document.getElementById('btnTroca').onclick = function () {
+    var atual = document.getElementById('pinA').value;
+    var n1 = document.getElementById('pinN1').value;
+    var n2 = document.getElementById('pinN2').value;
+    if (!/^\d{6}$/.test(atual)) return aviso('Digite o PIN atual.', true);
+    var prob = problemaDoPin(n1, n2);
+    if (prob) return aviso(prob, true);
+    var b = document.getElementById('btnTroca');
+    b.disabled = true; b.textContent = 'Trocando…';
+    chamar('trocarPin', { pinAtual: atual, pinNovo: n1 }).then(function (r) {
+      guardar(CHAVE_TOKEN, r.token);
+      telaFamiliaEditar(idFamilia, 'PIN trocado. Os outros celulares vão pedir o PIN novo.');
+    }).catch(function (e) {
+      b.disabled = false; b.textContent = 'Trocar PIN';
+      aviso(e.message, true);
+    });
   };
 }
 
@@ -515,7 +682,7 @@ function telaCodigos(criancas, erros, jaEram) {
 /* ==========================================================
    EDITAR DADOS DA FAMÍLIA + AUTORIZADOS
    ========================================================== */
-function telaFamiliaEditar(idFamilia) {
+function telaFamiliaEditar(idFamilia, msgOk) {
   app.innerHTML = '<div class="carregando">Carregando…</div>';
   chamar('familia', { id: idFamilia }).then(function (r) {
     var f = r.familia;
@@ -534,6 +701,7 @@ function telaFamiliaEditar(idFamilia) {
     h += '<input id="par" value="' + esc(f.parentesco) + '" placeholder="Mãe, pai, avó, tutor...">';
     h += '<div class="acoes-form"><button class="btn btn-azul" id="salvar">Salvar</button></div>';
     h += '</div>';
+    h += '<button class="btn btn-claro btn-largo" id="trocarPin">Trocar o meu PIN</button>';
 
     /* autorizados por criança */
     r.criancas.forEach(function (c) {
@@ -554,7 +722,9 @@ function telaFamiliaEditar(idFamilia) {
     });
 
     app.innerHTML = h;
+    if (msgOk) aviso(msgOk, false);
 
+    document.getElementById('trocarPin').onclick = function () { telaTrocarPin(idFamilia); };
     document.getElementById('salvar').onclick = function () {
       chamar('atualizarFamilia', {
         id: idFamilia,
@@ -840,6 +1010,22 @@ function telaCadastro() {
     h += '<label for="par">Parentesco com a criança</label>';
     h += '<input id="par" value="' + esc(cad.parentesco) + '" placeholder="Mãe, pai, avó, tutor...">';
     h += '</div>';
+    if (!ler(CHAVE_TOKEN, '')) {
+      h += '<div class="painel-form">';
+      h += '<div class="filho-titulo">Crie o seu PIN</div>';
+      h += '<p class="dica">Com o seu WhatsApp e este PIN você entra na área da família. ' +
+           'Ninguém mais vê os dados das suas crianças.</p>';
+      h += campoPin('pin1', 'PIN de 6 números', 'new-password');
+      h += campoPin('pin2', 'Repita o PIN', 'new-password');
+      h += '</div>';
+      setTimeout(function () {
+        soSeisDigitos('pin1'); soSeisDigitos('pin2');
+        if (cad.pin) {
+          document.getElementById('pin1').value = cad.pin;
+          document.getElementById('pin2').value = cad.pin;
+        }
+      }, 0);
+    }
     h += '<div class="acoes-form"><button class="btn btn-azul" id="prox">Continuar</button></div>';
   }
 
@@ -955,7 +1141,7 @@ function telaCadastro() {
     h += '<div class="painel-form">';
     h += '<div class="filho-titulo">Consentimento e privacidade</div>';
     h += '<p class="img-txt">Os dados informados aqui são usados apenas para o cuidado da criança no Ministério Kids: identificação, contato com o responsável, informações de saúde e autorização de retirada. Não são compartilhados fora da equipe autorizada. As informações de alergias e necessidades específicas ficam restritas aos professores da turma e à coordenação.</p>';
-    h += '<p class="img-txt">Você pode consultar e atualizar esses dados a qualquer momento entrando com seu WhatsApp.</p>';
+    h += '<p class="img-txt">Você pode consultar e atualizar esses dados a qualquer momento entrando com seu WhatsApp e o seu PIN.</p>';
     h += '<div class="img-opcoes"><label class="opt"><input type="radio" name="lgpd" value="Sim"> Li e concordo com o uso dos dados para essa finalidade</label></div>';
     h += '</div>';
 
@@ -1036,6 +1222,12 @@ function salvarEtapa1() {
   cad.parentesco = document.getElementById('par').value.trim();
   if (!cad.responsavel) { aviso('Informe seu nome completo.', true); return false; }
   if (cad.telefone.length < 10) { aviso('Informe o WhatsApp com DDD.', true); return false; }
+  var p1 = document.getElementById('pin1');
+  if (p1) {
+    var prob = problemaDoPin(p1.value, document.getElementById('pin2').value);
+    if (prob) { aviso(prob, true); return false; }
+    cad.pin = p1.value;
+  }
   return true;
 }
 
@@ -1143,10 +1335,13 @@ function finalizarCadastro() {
     ciencia: cad.ciencia,
     lgpd: cad.lgpd,
     visitante: cad.visitante ? 'Sim' : 'Não',
+    pin: cad.pin || '',
     filhos: JSON.stringify(filhos)
   }).then(function (r) {
     guardar(CHAVE_TEL, cad.telefone);
     guardar(CHAVE_FAM, r.familia);
+    if (r.token) guardar(CHAVE_TOKEN, r.token);
+    cad.pin = '';
 
     // a foto normalmente já foi no cadastro. Só reenvia se não foi —
     // e se falhar de novo, o pai precisa saber (senão fica bloqueado sem entender).
@@ -1184,9 +1379,16 @@ function finalizarCadastro() {
       });
     }
   }).catch(function (e) {
-    aviso(e.message, true);
     b.disabled = false;
     b.textContent = 'Finalizar cadastro e fazer check-in';
+    if (e.codigo === 'JA_TEM') {
+      var tel = cad.telefone;
+      telaEntrar('Este WhatsApp já tem cadastro. Entre com o seu PIN e adicione a criança na área da família.');
+      var campo = document.getElementById('tel');
+      if (campo) campo.value = bonito(tel);
+      return;
+    }
+    aviso(e.message, true);
   });
 }
 
@@ -1317,11 +1519,13 @@ window.addEventListener('hashchange', function () {});
 carregarCultos().then(function () {
   // família já identificada neste celular? entra direto
   var fam = ler(CHAVE_FAM, '');
-  if (fam) {
+  var tk = ler(CHAVE_TOKEN, '');
+  if (fam && tk) {
     chamar('familia', { id: fam }).then(function (r) {
       pintarFamilia(r, false);
-    }).catch(function () { telaInicio(); });
+    }).catch(function (e) { if (e.codigo !== 'LOGIN') telaInicio(); });
   } else {
+    if (fam && !tk) limpar();   // celular de antes do PIN: entra de novo
     telaInicio();
   }
 });
@@ -1336,12 +1540,12 @@ function postar(acao, parametros) {
   return fetch(API, {
     method: 'POST',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify({ api: acao, parametros: parametros || {} })
+    body: JSON.stringify({ api: acao, parametros: comToken(parametros) })
   })
   .then(function (r) { return r.text(); })
   .then(function (t) {
     var o = JSON.parse(String(t).trim());
-    if (o && o.erro) throw new Error(o.erro);
+    if (o && o.erro) throw erroDoMotor(o);
     return o;
   });
 }

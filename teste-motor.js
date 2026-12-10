@@ -132,7 +132,7 @@ global.SpreadsheetApp = {
   getActiveSpreadsheet: () => null,
   openById: () => ({
     getSheetByName: (n) => (store[n] ? abaFalsa(n) : null),
-    insertSheet: (n) => { store[n] = [[]]; return abaFalsa(n); },
+    insertSheet: (n) => { store[n] = []; return abaFalsa(n); },
     getSheets: () => Object.keys(store).map(abaFalsa),
   }),
   flush: () => {},
@@ -152,6 +152,27 @@ global.Utilities = {
     return p(d.getDate()) + '/' + p(d.getMonth() + 1) + '/' + d.getFullYear();
   },
 };
+// cripto do Apps Script, feita com o crypto do Node
+const cripto = require('crypto');
+Object.assign(global.Utilities, {
+  DigestAlgorithm: { SHA_256: 'sha256' },
+  Charset: { UTF_8: 'utf8' },
+  computeDigest: (alg, txt) => Array.from(cripto.createHash('sha256').update(String(txt), 'utf8').digest()),
+  computeHmacSha256Signature: (txt, chave) => Array.from(cripto.createHmac('sha256', chave).update(String(txt), 'utf8').digest()),
+  base64EncodeWebSafe: (bytes) => Buffer.from(bytes).toString('base64').replace(/\+/g, '-').replace(/\//g, '_'),
+  getUuid: () => cripto.randomUUID(),
+});
+const propriedades = {};
+global.PropertiesService = { getScriptProperties: () => ({
+  getProperty: (k) => (k in propriedades ? propriedades[k] : null),
+  setProperty: (k, v) => { propriedades[k] = v; },
+}) };
+const cache = {};
+global.CacheService = { getScriptCache: () => ({
+  get: (k) => (k in cache ? cache[k] : null),
+  put: (k, v) => { cache[k] = v; },
+  remove: (k) => { delete cache[k]; },
+}) };
 global.Session = { getScriptTimeZone: () => 'America/Sao_Paulo' };
 global.ContentService = {
   createTextOutput: (t) => ({ setMimeType: () => ({ t }), t }),
@@ -262,8 +283,8 @@ checa('Maria tem 1 autorizado', autsM.length === 1, String(autsM.length));
 console.log('\n5. Família acessa só os próprios dados');
 const ent = entrar({ telefone: '35999990000' });
 checa('achou a família pelo telefone', ent.encontrou === true);
-checa('devolveu 2 crianças', ent.criancas.length === 2, String(ent.criancas.length));
-checa('NÃO devolve telefone na busca', ent.criancas[0].telefone === undefined);
+checa('antes do PIN NÃO devolve nomes de crianças', ent.criancas === undefined);
+checa('família cadastrada sem PIN aparece como sem PIN', ent.temPin === false, String(ent.temPin));
 
 let bloqueou = false;
 try {
@@ -798,6 +819,105 @@ console.log('\n19. Trava no cadastro (IDs não podem repetir)');
   checa('trava solta no fim', presa === false, String(presa));
   checa('dois cadastros = dois IDs diferentes', rT1.criados[0].id !== rT2.criados[0].id,
         rT1.criados[0].id + ' / ' + rT2.criados[0].id);
+}
+
+console.log('\n20. Acesso dos pais: WhatsApp + PIN');
+{
+  store['Config'] = [['Chave', 'Valor'], ['Senha da equipe', 'KIDSTC']];
+  const TEL = '35999990000';
+  const rota = (a, p) => { try { return rotear(a, p); } catch (e) { return { erro: e.message, codigo: e.codigo }; } };
+
+  // sem token, nada da família abre
+  checa('familia sem token é recusada', rota('familia', { id: 'F0001', telefone: TEL }).codigo === 'LOGIN');
+  checa('lerFoto sem token é recusado', !!rota('lerFoto', { id: r1.criados[0].id }).erro);
+  checa('checkout sem token é recusado', rota('checkout', { id: r1.criados[0].id }).codigo === 'LOGIN');
+  checa('buscarFila sem senha da equipe é recusada', rota('buscarFila', { termo: 'julia' }).codigo === 'SENHA_EQUIPE');
+
+  // família importada (sem PIN) não entra só com o número
+  checa('login sem PIN cadastrado pede a equipe', rota('login', { telefone: TEL, pin: '123456' }).codigo === 'SEM_PIN');
+
+  // voluntário libera com a senha da equipe (minúscula e com espaço também vale)
+  checa('senha da equipe errada é recusada',
+        rota('definirPin', { telefone: TEL, pin: '482915', senhaEquipe: 'errada' }).codigo === 'SENHA_EQUIPE');
+  checa('PIN fraco é recusado',
+        /fácil/.test(rota('definirPin', { telefone: TEL, pin: '123456', senhaEquipe: 'kids tc' }).erro || ''));
+  const def = rota('definirPin', { telefone: TEL, pin: '482915', senhaEquipe: 'kids tc' });
+  checa('com a senha da equipe o pai cria o PIN', !!def.token, def.erro);
+
+  // o PIN não fica legível na planilha
+  const famAba = store['Familias'];
+  const colPin = famAba[0].indexOf('PIN (protegido)');
+  const linhaFam = famAba.find(l => String(l[2] || '').indexOf('35999990000') >= 0) || [];
+  checa('coluna do PIN criada na aba Familias', colPin >= 0, String(colPin));
+  checa('PIN guardado só como hash', colPin >= 0 && String(linhaFam[colPin]).indexOf('482915') < 0 &&
+        String(linhaFam[colPin]).indexOf('$') > 0, String(linhaFam[colPin]).slice(0, 12) + '…');
+  checa('redefinição ficou registrada em Acessos', (store['Acessos'] || []).length >= 2);
+
+  // login normal
+  const lg = rota('login', { telefone: TEL, pin: '482915' });
+  checa('login com PIN certo devolve token', !!lg.token, lg.erro);
+  const fam = rota('familia', { token: lg.token });
+  checa('com token a família abre', fam.ok === true && fam.criancas.length >= 2, fam.erro || fam.criancas.length + ' crianças');
+  checa('token ignora id de outra família', rota('familia', { token: lg.token, id: 'F9999' }).ok === true);
+
+  // token não serve para criança de outra família
+  const outra = cadastrar({ responsavel: 'Outra Mãe', telefone: '35988887777', parentesco: 'Mãe', ciencia: 'Sim',
+    filhos: JSON.stringify([{ nome: 'Pedro Outro Silva', nascimento: '2018-02-02', alergia: 'Não',
+      restricao: 'Não', necessidade: 'Não', imagem: 'Sim' }]) });
+  checa('não abre foto de criança de outra família',
+        /não é da sua família/.test(rota('lerFoto', { token: lg.token, id: outra.criados[0].id }).erro || ''));
+  checa('não faz check-in de criança de outra família',
+        /não é da sua família/.test(rota('checkinVarias', { token: lg.token, ids: outra.criados[0].id, telefone: TEL }).erro || ''));
+
+  // trava de tentativas
+  let ultimo = {};
+  for (let i = 0; i < 5; i++) ultimo = rota('login', { telefone: TEL, pin: '000001' });
+  checa('5 PINs errados bloqueiam', /muitas vezes/.test(ultimo.erro || ''), ultimo.erro);
+  checa('bloqueado até com o PIN certo', /muitas vezes/.test(rota('login', { telefone: TEL, pin: '482915' }).erro || ''));
+  Object.keys(cache).forEach(k => delete cache[k]);   // passam os 15 minutos
+
+  // trocar o PIN derruba os tokens antigos
+  const tr = rota('trocarPin', { token: lg.token, pinAtual: '482915', pinNovo: '730264' });
+  checa('pai troca o próprio PIN', !!tr.token, tr.erro);
+  checa('token antigo deixa de valer', rota('familia', { token: lg.token }).codigo === 'LOGIN');
+  checa('token novo vale', rota('familia', { token: tr.token }).ok === true);
+
+  // cadastro: família nova cria PIN; número já cadastrado precisa do token
+  const novo = rota('cadastrar', { responsavel: 'Mãe Nova', telefone: '35977771111', parentesco: 'Mãe', ciencia: 'Sim',
+    pin: '591738', filhos: JSON.stringify([{ nome: 'Lia Nova Costa', nascimento: '2019-03-03', alergia: 'Não',
+      restricao: 'Não', necessidade: 'Não', imagem: 'Sim' }]) });
+  checa('cadastro novo já sai logado', !!novo.token, novo.erro);
+  checa('cadastro novo sem PIN é recusado', /PIN/.test(rota('cadastrar', { responsavel: 'X', telefone: '35966660000',
+    filhos: JSON.stringify([{ nome: 'Y Z', nascimento: '2019-01-01' }]) }).erro || ''));
+  const intruso = rota('cadastrar', { responsavel: 'Intruso', telefone: TEL, pin: '918273',
+    filhos: JSON.stringify([{ nome: 'Criança Intrusa', nascimento: '2019-04-04', alergia: 'Não',
+      restricao: 'Não', necessidade: 'Não', imagem: 'Sim' }]) });
+  checa('ninguém adiciona criança em família alheia', intruso.codigo === 'JA_TEM', intruso.erro);
+
+  // recepção: check-in com quem trouxe
+  const achou = rota('buscarFila', { termo: 'julia', senhaEquipe: 'KIDSTC' });
+  checa('recepção busca com a senha', Array.isArray(achou.achou), achou.erro);
+  salvarFoto({ id: r1.criados[0].id, foto: FOTO_TESTE });
+  const ck = rota('checkin', { id: r1.criados[0].id, telefone: '35955554444', culto: 'Legacy',
+    trazidoPor: 'Tia Rose', parentescoTrouxe: 'Tia', senhaEquipe: 'KIDSTC' });
+  checa('check-in pela recepção funciona', ck.ok === true, ck.erro);
+  checa('devolve o WhatsApp do responsável para avisar', ck.whatsResponsavel === TEL, ck.whatsResponsavel);
+  const cab = store['Checkins'][0];
+  const ultimaLinha = store['Checkins'][store['Checkins'].length - 1];
+  checa('grava quem trouxe', ultimaLinha[cab.indexOf('Trazido por')] === 'Tia Rose');
+  checa('grava o parentesco de quem trouxe', ultimaLinha[cab.indexOf('Parentesco de quem trouxe')] === 'Tia');
+
+  const antes = store['Acessos'].length;
+  const vista = rota('lerFoto', { id: r1.criados[0].id, senhaEquipe: 'KIDSTC', quem: 'Meire Silva' });
+  checa('recepção vê a foto com a senha', !!vista.foto, vista.erro);
+  const reg = store['Acessos'][store['Acessos'].length - 1];
+  checa('foto aberta fica registrada com quem abriu',
+        store['Acessos'].length === antes + 1 && /Meire Silva/.test(reg[3]), reg[3]);
+
+  // nada de PIN em texto em nenhuma aba
+  const tudo = JSON.stringify(store);
+  checa('nenhum PIN em texto em nenhuma aba',
+        ['482915', '730264', '591738'].every(x => tudo.indexOf(x) < 0));
 }
 
 console.log('\n' + (falhas === 0 ? 'TODOS OS TESTES PASSARAM' : falhas + ' TESTE(S) FALHARAM'));

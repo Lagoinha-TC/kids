@@ -46,10 +46,15 @@ body{
 /* ---------- topo ---------- */
 .topo{background:var(--papel);border-bottom:1px solid var(--linha);padding:11px 0}
 .topo .wrap{display:flex;align-items:center;justify-content:space-between;gap:12px}
-.logos{display:flex;align-items:center;gap:16px;flex:1;min-width:0}
-.marca{display:block;text-decoration:none;flex:0 1 auto;min-width:0}
-.marca img{height:36px;width:auto;max-width:160px;display:block}
-.igreja{height:42px;width:auto;max-width:120px;display:block;margin-left:auto;flex:0 0 auto}
+/* Dois logos meio a meio: Kids no canto esquerdo, igreja no direito.
+ * As imagens têm margens transparentes diferentes; as alturas abaixo
+ * deixam a PARTE VISÍVEL dos dois com a mesma altura (48px no
+ * computador, 40px no celular). Kids: visível 104 de 140px de altura;
+ * igreja: visível 106 de 120px. */
+.logos{display:grid;grid-template-columns:1fr 1fr;align-items:center;flex:1;min-width:0}
+.marca{display:block;justify-self:start;height:65px;width:auto;max-width:100%;
+  margin-left:-13px;transform:translateY(-2px)}
+.igreja{display:block;justify-self:end;height:54px;width:auto;max-width:100%;margin-right:-3px}
 .topo-acoes{display:flex;gap:8px;flex:0 0 auto}
 .topo-acoes .btn{padding:9px 13px;font-size:12.5px}
 
@@ -694,9 +699,9 @@ textarea{min-height:70px;resize:vertical;line-height:1.4}
 @media(max-width:640px){
   .topo{padding:9px 0}
   .topo .wrap{flex-wrap:wrap;gap:9px}
-  .logos{flex:1 1 100%;gap:12px}
-  .marca img{height:30px;max-width:130px}
-  .igreja{height:34px;max-width:95px}
+  .logos{flex:1 1 100%}
+  .marca{height:54px;margin-left:-11px}
+  .igreja{height:45px}
   .topo-acoes{width:100%}
   .topo-acoes .btn{width:100%;padding:11px;font-size:13px}
   .codigo{font-size:31px}
@@ -1457,3 +1462,20 @@ textarea{min-height:70px;resize:vertical;line-height:1.4}
   font-size:10.5px;font-weight:800;text-transform:uppercase;
   letter-spacing:.07em;color:var(--cinza);margin-bottom:7px;
 }
+
+/* ---------- acesso com PIN (pais) ---------- */
+.campo-pin{font-size:24px;letter-spacing:.5em;text-align:center;font-weight:800}
+.pin-tel{font-size:15px;font-weight:800;color:var(--preto);margin-bottom:6px;letter-spacing:.02em}
+
+/* ---------- recepção: conferir rosto e avisar os pais ---------- */
+.fila-rosto{width:170px;height:170px;margin:14px auto 4px;border-radius:14px;overflow:hidden;
+  background:#fff;border:1px solid var(--linha);display:flex;align-items:center;justify-content:center}
+.fila-rosto img{width:100%;height:100%;object-fit:cover;display:block}
+.fila-dica.centro{text-align:center}
+.btn-verde{background:#1E8E4E;color:#fff;display:block;text-align:center;text-decoration:none;
+  padding:15px;margin:14px 0 4px;border-radius:12px;font-weight:800}
+.btn-verde:hover{background:#18733f}
+
+/* ---------- página da equipe (sala.html): um pouco diferente da dos pais ---------- */
+body.equipe{--fundo:#FFF9E3;background:var(--fundo)}
+body.equipe .topo{border-bottom:4px solid var(--amarelo)}
