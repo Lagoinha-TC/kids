@@ -1351,7 +1351,10 @@ function salvarFoto(p) {
   if (!dados) throw new Error('Nenhuma foto recebida.');
 
   // aceita "data:image/jpeg;base64,..." ou o base64 puro
-  var base64 = dados.replace(/^data:image\/[a-z]+;base64,/i, '');
+  var base64 = String(dados).trim();
+  var corte = base64.indexOf('base64,');
+  if (corte >= 0) base64 = base64.substring(corte + 7);
+  base64 = base64.split('\n').join('').split('\r').join('').split(' ').join('');
   if (base64.length < 100) throw new Error('A foto chegou vazia.');
   if (base64.length > 45000) {
     throw new Error('A foto está grande demais. Tente novamente.');
