@@ -1495,10 +1495,13 @@ function abrirCheckin(params) {
   poe(['retirado por'], '');
   poe(['parentesco de quem retirou'], '');
 
-  // grava sob trava: uma execução por vez, sem perder linha
+  // Grava sob trava. Usa appendRow (o servidor calcula a linha) e não
+  // getLastRow(): o getLastRow vinha com valor em cache dentro de cada
+  // execução, então duas execuções calculavam a MESMA linha e uma
+  // sobrescrevia a outra. Era isso que perdia check-in.
   comTrava(function () {
-    var alvo = aba.getLastRow() + 1;
-    aba.getRange(alvo, 1, 1, linha.length).setValues([linha]);
+    aba.appendRow(linha);
+    SpreadsheetApp.flush();
   });
 
   // marca a visita da família
@@ -1665,9 +1668,9 @@ function salvarFoto(p) {
       aba.getRange(achouLinha, 2).setValue(base64);
       aba.getRange(achouLinha, 3).setValue(new Date());
     } else {
-      aba.getRange(aba.getLastRow() + 1, 1, 1, 3)
-         .setValues([[id, base64, new Date()]]);
+      aba.appendRow([id, base64, new Date()]);
     }
+    SpreadsheetApp.flush();
   });
   return { ok: true, atualizada: achouLinha > 0, criada: achouLinha < 0 };
 }
