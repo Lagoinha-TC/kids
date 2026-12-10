@@ -291,7 +291,7 @@ function pintarSala(r) {
         var ta = document.querySelector('[data-obs="' + id + '"]');
         b.disabled = true;
         b.textContent = 'Salvando…';
-        chamar('observacao', { id: id, observacao: ta.value })
+        chamar('observacao', { id: id, observacao: ta.value, quem: eu || '' })
           .then(function () {
             aviso('Observação salva.', false);
             b.disabled = false;

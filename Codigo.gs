@@ -33,12 +33,22 @@ var ABA_AULAS      = 'Aulas';
 var ABA_FOTOS      = 'Fotos';
 var ABA_SALAS      = 'Salas';
 var ABA_CULTOS     = 'Cultos';
+var ABA_OBSERVACOES = 'Observacoes';
 
 var CAB_FOTOS = ['ID da criança', 'Foto', 'Atualizado em'];
 
 var CAB_SALAS = ['Sala', 'Idade mínima', 'Idade máxima', 'Faixa etária', 'Cor'];
 
 var CAB_CULTOS = ['Culto', 'Dias', 'Das', 'Até'];
+
+/* Histórico de observações: uma linha por observação, vinculada ao
+ * culto e a quem registrou. É o que a área dos voluntários vai ler
+ * na segunda etapa — o cadastro não precisa mudar.
+ */
+var CAB_OBSERVACOES = [
+  'Data', 'Culto', 'Sala', 'ID da criança', 'Criança',
+  'Observação', 'Registrado por', 'Registrado em'
+];
 
 var CAB_FAMILIAS = [
   'ID', 'Responsável', 'Telefone', 'E-mail', 'Parentesco',
@@ -107,6 +117,7 @@ function preparar() {
   garantirAba(ABA_FOTOS, CAB_FOTOS);
   garantirAba(ABA_SALAS, CAB_SALAS);
   garantirAba(ABA_CULTOS, CAB_CULTOS);
+  garantirAba(ABA_OBSERVACOES, CAB_OBSERVACOES);
 
   // colunas que chegaram depois
   garantirColuna(ABA_CRIANCAS, 'Código');
@@ -204,6 +215,7 @@ function rotear(acao, p) {
     /* voluntário */
     case 'sala':       return listaDaSala(p);
     case 'observacao': return gravarObservacao(p);
+    case 'historico':  return lerHistorico(p);
     case 'saida':      return marcarSaida(p);
     case 'aula':       return gravarAula(p);
     case 'aulaHoje':   return lerAulaDeHoje(p);
@@ -1809,13 +1821,97 @@ function gravarObservacao(p) {
     var ent = dados[i][cEnt];
     if (!(ent instanceof Date) || !mesmoDia(ent, agora)) continue;
     if (String(dados[i][cId] || '').trim() !== id) continue;
-    aba.getRange(i + 1, cObs + 1).setValue(String(p.observacao || ''));
+    var texto = String(p.observacao || '').trim();
+    aba.getRange(i + 1, cObs + 1).setValue(texto);
+    registrarHistoricoObservacao(id, texto, p.quem, dados[i]);
     atualizarPresencas();
     return { ok: true };
   }
   throw new Error('Check-in não encontrado para hoje.');
 }
 
+
+
+/* ==========================================================
+ * HISTÓRICO DE OBSERVAÇÕES  (base para a área dos voluntários)
+ *
+ * Uma linha por observação, com data, culto, sala, criança, o
+ * texto, quem registrou e quando. Guarda o histórico completo,
+ * diferente da coluna "Observação" do check-in, que só tem a
+ * última. Assim a segunda etapa lê o histórico sem precisar de
+ * nada novo no cadastro.
+ * ========================================================== */
+function registrarHistoricoObservacao(idCrianca, texto, quem, linhaCheckin) {
+  if (!texto) return;                      // nada a registrar
+
+  var aba = garantirAba(ABA_OBSERVACOES, CAB_OBSERVACOES);
+
+  var crianca = null;
+  try { crianca = acharCrianca(idCrianca); } catch (e) { crianca = null; }
+
+  // culto e sala vêm do próprio check-in
+  var culto = '', sala = '';
+  if (linhaCheckin) {
+    var abaCk = planilha().getSheetByName(ABA_CHECKINS);
+    if (abaCk) {
+      var cab = abaCk.getRange(1, 1, 1, abaCk.getLastColumn()).getValues()[0];
+      var cCulto = acharColuna(cab, ['culto']);
+      var cSala = acharColuna(cab, ['sala']);
+      if (cCulto >= 0) culto = String(linhaCheckin[cCulto] || '').trim();
+      if (cSala >= 0) sala = String(linhaCheckin[cSala] || '').trim();
+    }
+  }
+
+  var nome = crianca ? crianca.nome : '';
+  var agora = new Date();
+
+  aba.appendRow([
+    agora,
+    culto,
+    sala || (crianca ? crianca.sala : ''),
+    idCrianca,
+    nome,
+    texto,
+    String(quem || '').trim(),
+    agora
+  ]);
+}
+
+/* Leitura do histórico, para a segunda etapa.
+ * Já existe e é testada; a tela do voluntário só vai consumir.
+ */
+function lerHistorico(p) {
+  var id = String((p && p.id) || '').trim();
+  var aba = planilha().getSheetByName(ABA_OBSERVACOES);
+  if (!aba || aba.getLastRow() < 2) return { observacoes: [] };
+
+  var d = aba.getDataRange().getValues();
+  var cab = d[0];
+  var cData = acharColuna(cab, ['data']);
+  var cCulto = acharColuna(cab, ['culto']);
+  var cSala = acharColuna(cab, ['sala']);
+  var cId = acharColuna(cab, ['id da crianca']);
+  var cNome = acharColuna(cab, ['crianca', 'nome']);
+  var cObs = acharColuna(cab, ['observacao']);
+  var cQuem = acharColuna(cab, ['registrado por']);
+
+  var out = [];
+  for (var i = 1; i < d.length; i++) {
+    if (id && String(d[i][cId] || '').trim() !== id) continue;
+    out.push({
+      data: d[i][cData] instanceof Date ? Utilities.formatDate(d[i][cData], Session.getScriptTimeZone(), 'dd/MM/yyyy') : String(d[i][cData] || ''),
+      culto: String(d[i][cCulto] || '').trim(),
+      sala: String(d[i][cSala] || '').trim(),
+      idCrianca: String(d[i][cId] || '').trim(),
+      crianca: String(d[i][cNome] || '').trim(),
+      observacao: String(d[i][cObs] || '').trim(),
+      registradoPor: String(d[i][cQuem] || '').trim()
+    });
+  }
+  // mais recente primeiro
+  out.reverse();
+  return { observacoes: out };
+}
 
 /* ==========================================================
  * QUEM ESTÁ NA AULA
