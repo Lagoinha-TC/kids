@@ -23,6 +23,14 @@ var cultos = ['Culto Fé', 'Família Manhã', 'Família Noite', 'Outro'];
 var cultoSugerido = '';
 var cultoEscolhido = '';
 
+/* Primeiro e último nome, igual à tela do pai. */
+function nomeCurto(nome) {
+  var p = String(nome || '').trim().split(/\s+/).filter(function (x) { return x; });
+  if (!p.length) return '';
+  if (p.length === 1) return p[0];
+  return p[0] + ' ' + p[p.length - 1];
+}
+
 function esc(s) {
   return String(s == null ? '' : s)
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -189,6 +197,7 @@ function erroSala(e) {
 }
 
 function pintarSala(r) {
+  criancasDaSala = r.criancas || [];
   var cor = (dadosSalas.filter(function (s) { return s.nome === salaAtual; })[0] || {}).cor || '#3753D2';
   var h = '';
 
@@ -228,7 +237,7 @@ function pintarSala(r) {
         } else {
           h += '<div class="ficha-foto ficha-sem">sem foto</div>';
         }
-        h += '<div class="ficha-nome">' + esc(c.nome) + '</div>';
+        h += '<div class="ficha-nome">' + esc(nomeCurto(c.nome)) + '</div>';
         h += '<div class="ficha-sala">' + esc(c.sala) +
              (c.idade !== null && c.idade !== undefined ? ' · ' + c.idade + ' ano' + (c.idade === 1 ? '' : 's') : '') +
              '</div>';
@@ -463,6 +472,16 @@ function montarBlocoAula(r) {
   };
 }
 
+/* Guarda a última lista carregada, para o chamado achar telefone e nome. */
+var criancasDaSala = [];
+
+function criancaPorId(id) {
+  for (var i = 0; i < criancasDaSala.length; i++) {
+    if (criancasDaSala[i].id === id) return criancasDaSala[i];
+  }
+  return null;
+}
+
 /* Motivo do chamado: banheiro, choro, mal-estar ou outro.
  * O motivo vai para a planilha e aparece na tela do pai.
  */
@@ -500,6 +519,12 @@ function abrirMotivo(id, botao) {
       chamar('chamar', { id: id, motivo: motivo, quem: eu || 'Voluntário' })
         .then(function (r) {
           aviso('Responsável acionado às ' + r.hora + '.', false);
+          // abre o WhatsApp com a mensagem pronta, tranquila
+          var c = criancaPorId(id);
+          if (c && c.telefone) {
+            window.open('https://wa.me/55' + c.telefone + '?text=' +
+              encodeURIComponent(mensagemChamado(c, motivo)), '_blank');
+          }
           telaSala();
         })
         .catch(function (e) {
@@ -578,9 +603,30 @@ function montarHistorico(lista) {
 }
 
 function mensagemPai(c) {
-  var primeiro = String(c.nome || '').split(' ')[0];
-  return 'Olá! Aqui é da sala ' + (c.sala || '') + ' da Lagoinha Kids, falando sobre ' +
-         primeiro + '.';
+  var nome = nomeCurto(c.nome);
+  return 'Olá! Aqui é da sala ' + (c.sala || '') + ' da Lagoinha Kids. ' +
+         'Está tudo bem com ' + nome + '. ' +
+         'Poderia, por gentileza, passar aqui na sala para falar com a gente? ' +
+         'Obrigado!';
+}
+
+/* Mensagem do chamado: tranquila, sem alarmar o responsável. */
+function mensagemChamado(c, motivo) {
+  var nome = nomeCurto(c.nome);
+  var m = String(motivo || '');
+  var corpo;
+  if (m === 'Precisa ir ao banheiro') {
+    corpo = nome + ' precisa ir ao banheiro.';
+  } else if (m === 'Está chorando') {
+    corpo = nome + ' está um pouco choroso(a) e ficaria melhor com você por perto.';
+  } else if (m === 'Não está se sentindo bem') {
+    corpo = nome + ' não está se sentindo bem.';
+  } else {
+    corpo = 'precisamos falar com você sobre ' + nome + '.';
+  }
+  return 'Olá! Aqui é da sala ' + (c.sala || '') + ' da Lagoinha Kids. ' +
+         'Está tudo bem, mas ' + corpo + ' ' +
+         'Poderia, por gentileza, passar aqui na sala? Obrigado!';
 }
 
 /* ---------- atualização automática ---------- */

@@ -24,6 +24,17 @@ var cad = null;
 /* ==========================================================
    AUXILIARES
    ========================================================== */
+/* Nome para exibir: só o primeiro e o último.
+ * "Júlia Ramalho de Souza" -> "Júlia Souza"
+ * O nome completo continua no cadastro e na planilha.
+ */
+function nomeCurto(nome) {
+  var p = String(nome || '').trim().split(/\s+/).filter(function (x) { return x; });
+  if (!p.length) return '';
+  if (p.length === 1) return p[0];
+  return p[0] + ' ' + p[p.length - 1];
+}
+
 function esc(s) {
   return String(s == null ? '' : s)
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -261,7 +272,7 @@ function pintarFamilia(r, primeiraVez) {
         }
         h += '</div>';
         h += '<div class="cartao-dados">';
-        h += '<div class="cartao-nome">' + esc(c.nome) + '</div>';
+        h += '<div class="cartao-nome">' + esc(nomeCurto(c.nome)) + '</div>';
         h += '<div class="sala-info">' + esc(c.sala) +
              (c.idade !== null && c.idade !== undefined ? ' · ' + c.idade + ' anos' : '') + '</div>';
         h += '<div class="foto-dica">' + (c.foto ? 'Toque na foto para trocar' : 'Toque no espaço para pôr a foto') + '</div>';
@@ -276,7 +287,7 @@ function pintarFamilia(r, primeiraVez) {
       if (c.saida) {
         h += '<div class="bloco-saida">';
         h += cartaoRosto(c);
-        h += '<div class="saida-nome">' + esc(c.nome) + '</div>';
+        h += '<div class="saida-nome">' + esc(nomeCurto(c.nome)) + '</div>';
         h += '<div class="saida-resp">Responsável: <b>' + esc(f.responsavel || '') + '</b></div>';
         h += '<div class="saida-cod">' + esc(c.codigo) + '</div>';
         h += '<div class="estado">Retirado às <b>' + esc(c.saida) + '</b></div>';
@@ -286,7 +297,7 @@ function pintarFamilia(r, primeiraVez) {
         h += '<div class="bloco-saida">';
         h += cartaoRosto(c);
 
-        h += '<div class="saida-nome">' + esc(c.nome) + '</div>';
+        h += '<div class="saida-nome">' + esc(nomeCurto(c.nome)) + '</div>';
         h += '<div class="saida-sala">' + esc(c.sala) +
              (c.idade !== null && c.idade !== undefined ? ' · ' + c.idade + ' anos' : '') + '</div>';
 
@@ -436,7 +447,7 @@ function telaCodigos(criancas, erros) {
 
   criancas.forEach(function (c) {
     h += '<div class="tela-codigo">';
-    h += '<div class="cod-nome">' + esc(c.nome) + '</div>';
+    h += '<div class="cod-nome">' + esc(nomeCurto(c.nome)) + '</div>';
     h += '<div class="cod-sala">' + esc(c.sala) + '</div>';
     h += '<div class="cod-grande">' + esc(c.codigo) + '</div>';
     h += '<div class="cod-legenda">Este código é fixo — é sempre o mesmo em todo culto</div>';
@@ -477,7 +488,7 @@ function telaFamiliaEditar(idFamilia) {
     /* autorizados por criança */
     r.criancas.forEach(function (c) {
       h += '<div class="painel-form">';
-      h += '<div class="bloco-tit">Quem pode buscar ' + esc(String(c.nome).split(' ')[0]) + '</div>';
+      h += '<div class="bloco-tit">Quem pode buscar ' + esc(nomeCurto(c.nome)) + '</div>';
       h += '<div class="auts" id="auts-' + esc(c.id) + '">';
       (c.autorizados || []).forEach(function (a) {
         h += linhaAutorizado(c.id, a.nome, a.telefone, a.parentesco);
@@ -559,14 +570,14 @@ function telaCrianca(idCrianca) {
     var c = r.criancas.filter(function (x) { return x.id === idCrianca; })[0];
     if (!c) throw new Error('Criança não encontrada.');
 
-    var h = cabeca('Editar ' + String(c.nome).split(' ')[0], function () {
+    var h = cabeca('Editar ' + nomeCurto(c.nome), function () {
       telaFamilia(idFamilia, '', false);
     });
     h += '<div id="msg"></div>';
     h += '<div class="painel-form">';
 
     h += '<div class="cod-bloco">Código permanente: <b>' + esc(c.codigo) + '</b></div>';
-    h += '<div class="crianca-nome-edit">' + esc(c.nome) + '</div>';
+    h += '<div class="crianca-nome-edit">' + esc(nomeCurto(c.nome)) + '</div>';
     h += '<div class="sala-info">' + esc(c.sala) + ' · ' + esc(c.nascimento) + '</div>';
 
     h += blocoSimNao('aler', 'Possui alguma alergia?', c.alergia,
@@ -828,7 +839,7 @@ function telaCadastro() {
 
     cad.criancas.forEach(function (c, i) {
       h += '<div class="painel-form bloco-filho" data-aut="' + i + '">';
-      h += '<div class="filho-titulo">' + esc(c.nome.split(' ')[0] || ('Criança ' + (i + 1))) + '</div>';
+      h += '<div class="filho-titulo">' + esc(nomeCurto(c.nome) || ('Criança ' + (i + 1))) + '</div>';
       h += '<div class="auts">';
       c.autorizados.forEach(function (a, j) {
         h += '<div class="aut-linha"><div class="aut-info">' +
@@ -858,7 +869,7 @@ function telaCadastro() {
     /* imagem por criança */
     cad.criancas.forEach(function (c, i) {
       h += '<div class="painel-form" data-img="' + i + '">';
-      h += '<div class="filho-titulo">' + esc(c.nome.split(' ')[0] || ('Criança ' + (i + 1))) +
+      h += '<div class="filho-titulo">' + esc(nomeCurto(c.nome) || ('Criança ' + (i + 1))) +
            ' <span class="obrig">obrigatório</span></div>';
       h += '<div class="sn-pergunta">Você autoriza o uso da imagem da criança nas condições abaixo?</div>';
       h += '<p class="img-txt">Durante as atividades do Lagoinha Kids, promovidas pela Igreja Batista da Lagoinha em Três Corações, poderão ser realizados registros em foto e vídeo com o objetivo de documentar e divulgar as atividades da igreja. As imagens poderão ser utilizadas exclusivamente nas redes sociais e materiais institucionais da igreja, sempre com respeito à integridade e identidade das crianças envolvidas, sem fins comerciais.</p>';
