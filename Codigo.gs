@@ -256,7 +256,7 @@ function comTrava(fn, esperaMs) {
   var trava = LockService.getScriptLock();
   var conseguiu = false;
   try {
-    conseguiu = trava.tryLock(esperaMs || 30000);
+    conseguiu = trava.tryLock(esperaMs || 120000);
   } catch (e) { conseguiu = false; }
   if (!conseguiu) {
     throw new Error('O sistema está recebendo muitos registros agora. ' +
