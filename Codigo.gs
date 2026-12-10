@@ -34,6 +34,7 @@ var ABA_FOTOS      = 'Fotos';
 var ABA_SALAS      = 'Salas';
 var ABA_CULTOS     = 'Cultos';
 var ABA_OBSERVACOES = 'Observacoes';
+var ABA_CHAMADOS   = 'Chamados';
 
 var CAB_FOTOS = ['ID da criança', 'Foto', 'Atualizado em'];
 
@@ -48,6 +49,18 @@ var CAB_CULTOS = ['Culto', 'Dias', 'Das', 'Até'];
 var CAB_OBSERVACOES = [
   'Data', 'Culto', 'Sala', 'ID da criança', 'Criança',
   'Observação', 'Registrado por', 'Registrado em'
+];
+
+/* Chamado do voluntário ao responsável: quando alguém precisa descer
+ * até a sala (banheiro, choro, mal-estar). Registra quem chamou,
+ * por quê, quando o pai assumiu e o que ele respondeu.
+ */
+var CAB_CHAMADOS = [
+  'Data', 'Culto', 'Sala', 'ID da criança', 'Criança',
+  'Motivo', 'Chamado por', 'Chamado em',
+  'Pai avisou que está indo', 'Aviso em',
+  'Resposta do responsável', 'Respondido em',
+  'Atendido (minutos)', 'Situação'
 ];
 
 var CAB_FAMILIAS = [
@@ -118,6 +131,7 @@ function preparar() {
   garantirAba(ABA_SALAS, CAB_SALAS);
   garantirAba(ABA_CULTOS, CAB_CULTOS);
   garantirAba(ABA_OBSERVACOES, CAB_OBSERVACOES);
+  garantirAba(ABA_CHAMADOS, CAB_CHAMADOS);
 
   // colunas que chegaram depois
   garantirColuna(ABA_CRIANCAS, 'Código');
@@ -216,6 +230,10 @@ function rotear(acao, p) {
     case 'sala':       return listaDaSala(p);
     case 'observacao': return gravarObservacao(p);
     case 'historico':  return lerHistorico(p);
+    case 'chamar':     return chamarResponsavel(p);
+    case 'estouIndo':  return avisarEstouIndo(p);
+    case 'chamados':   return lerChamados(p);
+    case 'fecharChamado': return fecharChamado(p);
     case 'saida':      return marcarSaida(p);
     case 'aula':       return gravarAula(p);
     case 'aulaHoje':   return lerAulaDeHoje(p);
@@ -1095,6 +1113,14 @@ function dadosFamilia(p) {
   });
   var fotos = mapaFotos();
 
+  // chamados em aberto: é o que faz o pai ver que está sendo acionado
+  var chamadosDeHoje = {};
+  try {
+    lerChamados({}).chamados.forEach(function (ch) {
+      if (ch.situacao !== 'Atendido' && ch.idCrianca) chamadosDeHoje[ch.idCrianca] = ch;
+    });
+  } catch (e) { chamadosDeHoje = {}; }
+
   return {
     ok: true,
     familia: {
@@ -1122,6 +1148,7 @@ function dadosFamilia(p) {
         entrada: st.entrada,
         saida: st.saida,
         responsavel: String(familia.responsavel || ''),
+        chamado: chamadosDeHoje[c.id] || null,
         nascimento: c.nascimentoTxt, sexo: c.sexo,
         imagem: c.imagem,
         alergia: c.alergia, qualAlergia: c.qualAlergia,
@@ -1800,6 +1827,15 @@ function listaDaSala(p) {
   lerCriancas().forEach(function (c) { cadastro[c.id] = c; });
   var fotos = mapaFotos();     // uma leitura só para a sala toda
 
+  // chamados em aberto, para o voluntário ver que o pai já foi acionado
+  var chamados = {};
+  var abaCh = planilha().getSheetByName(ABA_CHAMADOS);
+  if (abaCh && abaCh.getLastRow() > 1) {
+    lerChamados({}).chamados.forEach(function (ch) {
+      if (ch.situacao !== 'Atendido' && ch.idCrianca) chamados[ch.idCrianca] = ch;
+    });
+  }
+
   daSala = daSala.map(function (c) {
     var k = cadastro[c.id] || {};
     var doDia = soDigitos(c.telefoneDia);
@@ -1819,7 +1855,8 @@ function listaDaSala(p) {
       telefoneDoCadastro: doCad,
       telefoneDoDia: doDia,
       telefoneAtualizado: !!(doDia && doDia !== doCad),
-      retiradoPor: c.retiradoPor || ''
+      retiradoPor: c.retiradoPor || '',
+      chamado: chamados[c.id] || null
     };
   });
 
@@ -1959,6 +1996,214 @@ function lerHistorico(p) {
   // mais recente primeiro
   out.reverse();
   return { observacoes: out };
+}
+
+
+/* ==========================================================
+ * CHAMADO AO RESPONSÁVEL
+ *
+ * O voluntário aciona o pai (banheiro, choro, mal-estar).
+ * Fica registrado: quem chamou, por quê, a que horas, quando o
+ * pai avisou que estava indo e quando a criança foi atendida.
+ * O pai vê o chamado na tela dele e responde ali.
+ * ========================================================== */
+function chamarResponsavel(p) {
+  var id = String(p.id || '').trim();
+  if (!id) throw new Error('Criança não identificada.');
+
+  var crianca = acharCrianca(id);
+  if (!crianca) throw new Error('Criança não encontrada.');
+
+  var agora = new Date();
+  var aba = garantirAba(ABA_CHAMADOS, CAB_CHAMADOS);
+  var aberto = acharChamadoAberto(aba, id, agora);
+
+  // já existe um chamado em andamento: atualiza o motivo em vez de duplicar
+  if (aberto) {
+    var cab0 = aba.getRange(1, 1, 1, aba.getLastColumn()).getValues()[0];
+    var cM = acharColuna(cab0, ['motivo']);
+    var cQ = acharColuna(cab0, ['chamado por']);
+    if (cM >= 0 && p.motivo) aba.getRange(aberto.linha, cM + 1).setValue(String(p.motivo));
+    if (cQ >= 0) aba.getRange(aberto.linha, cQ + 1).setValue(String(p.quem || 'Voluntário'));
+    return { ok: true, jaAberto: true, linha: aberto.linha, desde: aberto.chamadoEm };
+  }
+
+  // culto e sala vêm do check-in de hoje
+  var culto = '', sala = crianca.sala;
+  var hoje = lerCheckinsDoDia(agora);
+  hoje.forEach(function (c) {
+    if (c.id === id) { culto = c.culto || ''; sala = c.sala || sala; }
+  });
+
+  var linha = [];
+  var cab = aba.getRange(1, 1, 1, aba.getLastColumn()).getValues()[0];
+  for (var i = 0; i < cab.length; i++) linha.push('');
+  function poe(termos, valor) {
+    var col = acharColuna(cab, termos);
+    if (col >= 0) linha[col] = valor;
+  }
+  poe(['data'], agora);
+  poe(['culto'], culto);
+  poe(['sala'], sala);
+  poe(['id da crianca', 'id'], id);
+  poe(['crianca', 'nome'], crianca.nome);
+  poe(['motivo'], String(p.motivo || 'Outro'));
+  poe(['chamado por'], String(p.quem || 'Voluntário'));
+  poe(['chamado em'], agora);
+  poe(['pai avisou'], '');
+  poe(['aviso em'], '');
+  poe(['resposta do responsavel', 'resposta'], '');
+  poe(['respondido em'], '');
+  poe(['atendido'], '');
+  poe(['situacao'], 'Aguardando');
+
+  aba.appendRow(linha);
+  var ln = aba.getLastRow();
+  var cData = acharColuna(cab, ['data']);
+  if (cData >= 0) aba.getRange(ln, cData + 1).setNumberFormat('dd/MM/yyyy');
+
+  return { ok: true, linha: ln, hora: horaTxt(agora), motivo: String(p.motivo || 'Outro') };
+}
+
+/* Achar o chamado em aberto de uma criança hoje (não atendido). */
+function acharChamadoAberto(aba, idCrianca, ref) {
+  if (!aba || aba.getLastRow() < 2) return null;
+  var d = aba.getDataRange().getValues();
+  var cab = d[0];
+  var cData = acharColuna(cab, ['data']);
+  var cId = acharColuna(cab, ['id da crianca']);
+  var cSit = acharColuna(cab, ['situacao']);
+  var cEm = acharColuna(cab, ['chamado em']);
+
+  for (var i = d.length - 1; i >= 1; i--) {
+    var dd = d[i][cData];
+    if (!(dd instanceof Date) || !mesmoDia(dd, ref)) continue;
+    if (String(d[i][cId] || '').trim() !== idCrianca) continue;
+    var sit = String(d[i][cSit] || '').trim();
+    if (sit === 'Atendido') continue;
+    return {
+      linha: i + 1,
+      situacao: sit,
+      chamadoEm: cEm >= 0 ? d[i][cEm] : null,
+      motivo: String(d[i][acharColuna(cab, ['motivo'])] || ''),
+      chamadoPor: String(d[i][acharColuna(cab, ['chamado por'])] || '')
+    };
+  }
+  return null;
+}
+
+/* O pai toca em "Estou indo". */
+function avisarEstouIndo(p) {
+  var id = String(p.id || '').trim();
+  if (!id) throw new Error('Criança não identificada.');
+
+  var agora = new Date();
+  var aba = garantirAba(ABA_CHAMADOS, CAB_CHAMADOS);
+  var aberto = acharChamadoAberto(aba, id, agora);
+  if (!aberto) throw new Error('Não há chamado em aberto para esta criança.');
+
+  var cab = aba.getRange(1, 1, 1, aba.getLastColumn()).getValues()[0];
+  var cAviso = acharColuna(cab, ['pai avisou']);
+  var cHora = acharColuna(cab, ['aviso em']);
+  var cResp = acharColuna(cab, ['resposta do responsavel', 'resposta']);
+  var cSit = acharColuna(cab, ['situacao']);
+
+  if (cAviso >= 0) aba.getRange(aberto.linha, cAviso + 1).setValue('Sim');
+  if (cHora >= 0) aba.getRange(aberto.linha, cHora + 1).setValue(agora);
+  if (cResp >= 0 && p.resposta) aba.getRange(aberto.linha, cResp + 1).setValue(String(p.resposta));
+  if (cSit >= 0) aba.getRange(aberto.linha, cSit + 1).setValue('A caminho');
+
+  var minutos = 0;
+  if (aberto.chamadoEm instanceof Date) {
+    minutos = Math.max(0, Math.round((agora - aberto.chamadoEm) / 60000));
+  }
+
+  return { ok: true, hora: horaTxt(agora), minutosDesdeChamado: minutos };
+}
+
+/* O voluntário confirma que atendeu (a criança voltou / foi ao banheiro). */
+function fecharChamado(p) {
+  var id = String(p.id || '').trim();
+  if (!id) throw new Error('Criança não identificada.');
+
+  var agora = new Date();
+  var aba = garantirAba(ABA_CHAMADOS, CAB_CHAMADOS);
+  var aberto = acharChamadoAberto(aba, id, agora);
+  if (!aberto) throw new Error('Não há chamado em aberto para esta criança.');
+
+  var cab = aba.getRange(1, 1, 1, aba.getLastColumn()).getValues()[0];
+  var cSit = acharColuna(cab, ['situacao']);
+  var cMin = acharColuna(cab, ['atendido']);
+  var cObs = acharColuna(cab, ['resposta do responsavel', 'resposta']);
+
+  var minutos = 0;
+  if (aberto.chamadoEm instanceof Date) {
+    minutos = Math.max(0, Math.round((agora - aberto.chamadoEm) / 60000));
+  }
+
+  if (cSit >= 0) aba.getRange(aberto.linha, cSit + 1).setValue('Atendido');
+  if (cMin >= 0) aba.getRange(aberto.linha, cMin + 1).setValue(minutos);
+  if (cObs >= 0 && p.observacao) {
+    var atual = String(aba.getRange(aberto.linha, cObs + 1).getValue() || '');
+    var novo = atual ? atual + ' · ' + String(p.observacao) : String(p.observacao);
+    aba.getRange(aberto.linha, cObs + 1).setValue(novo);
+  }
+
+  return { ok: true, minutos: minutos };
+}
+
+/* Chamados de hoje — abertos para as telas, todos para o histórico. */
+function lerChamados(p) {
+  var aba = planilha().getSheetByName(ABA_CHAMADOS);
+  if (!aba || aba.getLastRow() < 2) return { chamados: [] };
+
+  var d = aba.getDataRange().getValues();
+  var cab = d[0];
+  var cData = acharColuna(cab, ['data']);
+  var cCulto = acharColuna(cab, ['culto']);
+  var cSala = acharColuna(cab, ['sala']);
+  var cId = acharColuna(cab, ['id da crianca']);
+  var cNome = acharColuna(cab, ['crianca', 'nome']);
+  var cMotivo = acharColuna(cab, ['motivo']);
+  var cQuem = acharColuna(cab, ['chamado por']);
+  var cEm = acharColuna(cab, ['chamado em']);
+  var cAviso = acharColuna(cab, ['pai avisou']);
+  var cHoraAviso = acharColuna(cab, ['aviso em']);
+  var cResp = acharColuna(cab, ['resposta do responsavel', 'resposta']);
+  var cSit = acharColuna(cab, ['situacao']);
+  var cMin = acharColuna(cab, ['atendido']);
+
+  var idFiltro = String((p && p.id) || '').trim();
+  var soHoje = !(p && p.todos);
+  var ref = new Date();
+  var out = [];
+
+  for (var i = 1; i < d.length; i++) {
+    var linha = d[i];
+    var dd = linha[cData];
+    if (soHoje && (!(dd instanceof Date) || !mesmoDia(dd, ref))) continue;
+    var cid = String(linha[cId] || '').trim();
+    if (idFiltro && cid !== idFiltro) continue;
+
+    out.push({
+      linha: i + 1,
+      data: dd instanceof Date ? Utilities.formatDate(dd, Session.getScriptTimeZone(), 'dd/MM/yyyy') : String(dd || ''),
+      culto: String(linha[cCulto] || '').trim(),
+      sala: String(linha[cSala] || '').trim(),
+      idCrianca: cid,
+      crianca: String(linha[cNome] || '').trim(),
+      motivo: String(linha[cMotivo] || '').trim(),
+      chamadoPor: String(linha[cQuem] || '').trim(),
+      chamadoEm: cEm >= 0 ? horaTxt(linha[cEm]) : '',
+      paiAvisou: String(linha[cAviso] || '').trim(),
+      avisoEm: cHoraAviso >= 0 ? horaTxt(linha[cHoraAviso]) : '',
+      resposta: String(linha[cResp] || '').trim(),
+      situacao: String(linha[cSit] || '').trim(),
+      minutos: cMin >= 0 ? linha[cMin] : ''
+    });
+  }
+  out.reverse();
+  return { chamados: out };
 }
 
 /* ==========================================================

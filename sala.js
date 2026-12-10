@@ -281,6 +281,28 @@ function pintarSala(r) {
         h += '<div class="hist-box" id="hist-' + esc(c.id) + '" style="display:none"></div>';
 
         if (!c.saida) {
+          // chamado ao responsável: banheiro, choro, mal-estar
+          if (c.chamado) {
+            h += '<div class="chamado-aberto">';
+            h += '<div class="chamado-tit">Responsável acionado</div>';
+            h += '<div class="chamado-lin">' + esc(c.chamado.motivo) +
+                 ' · chamado às ' + esc(c.chamado.chamadoEm) + '</div>';
+            if (c.chamado.paiAvisou === 'Sim') {
+              h += '<div class="chamado-ok">✓ Pai avisou que está indo às ' +
+                   esc(c.chamado.avisoEm) + '</div>';
+              if (c.chamado.resposta) {
+                h += '<div class="chamado-resp">“' + esc(c.chamado.resposta) + '”</div>';
+              }
+              h += '<button class="btn-chegou" data-chegou="' + esc(c.id) + '">' +
+                   'Já atendi / chegou</button>';
+            } else {
+              h += '<div class="chamado-espera">Aguardando o pai confirmar…</div>';
+            }
+            h += '</div>';
+          } else {
+            h += '<button class="btn-chamar" data-chamar="' + esc(c.id) + '">' +
+                 'Chamar o responsável</button>';
+          }
           h += '<button class="btn-saida" data-saida="' + esc(c.id) + '">Registrar saída</button>';
         }
 
@@ -331,6 +353,32 @@ function pintarSala(r) {
         }).catch(function (e) {
           caixa.innerHTML = '<div class="hist-vazio">' + esc(e.message) + '</div>';
         });
+      };
+    });
+
+    document.querySelectorAll('[data-chamar]').forEach(function (b) {
+      b.onclick = function () {
+        var id = b.getAttribute('data-chamar');
+        abrirMotivo(id, b);
+      };
+    });
+
+    document.querySelectorAll('[data-chegou]').forEach(function (b) {
+      b.onclick = function () {
+        var id = b.getAttribute('data-chegou');
+        if (!confirm('Confirmar que você já atendeu esta criança?')) return;
+        b.disabled = true;
+        b.textContent = 'Registrando…';
+        chamar('fecharChamado', { id: id, observacao: 'Atendido pela equipe' })
+          .then(function (r) {
+            aviso('Atendido em ' + r.minutos + ' min. Registrado.', false);
+            telaSala();
+          })
+          .catch(function (e) {
+            aviso(e.message, true);
+            b.disabled = false;
+            b.textContent = 'Já atendi / chegou';
+          });
       };
     });
 
@@ -428,6 +476,54 @@ function montarBlocoAula(r) {
       };
     });
   };
+}
+
+/* Motivo do chamado: banheiro, choro, mal-estar ou outro.
+ * O motivo vai para a planilha e aparece na tela do pai.
+ */
+var MOTIVOS = ['Precisa ir ao banheiro', 'Está chorando', 'Não está se sentindo bem', 'Outro'];
+
+function abrirMotivo(id, botao) {
+  var h = '<div class="modal-fundo" id="mFundo"><div class="modal-caixa">';
+  h += '<div class="modal-tit">Por que está chamando o responsável?</div>';
+  MOTIVOS.forEach(function (m, i) {
+    h += '<button class="modal-op" data-motivo="' + esc(m) + '">' + esc(m) + '</button>';
+  });
+  h += '<button class="modal-cancel" id="mCancela">Cancelar</button>';
+  h += '</div></div>';
+  var d = document.createElement('div');
+  d.innerHTML = h;
+  document.body.appendChild(d.firstChild);
+
+  function fecha() { var f = document.getElementById('mFundo'); if (f) f.remove(); }
+
+  document.getElementById('mCancela').onclick = fecha;
+  document.getElementById('mFundo').onclick = function (e) {
+    if (e.target.id === 'mFundo') fecha();
+  };
+
+  document.querySelectorAll('[data-motivo]').forEach(function (op) {
+    op.onclick = function () {
+      var motivo = op.getAttribute('data-motivo');
+      if (motivo === 'Outro') {
+        motivo = prompt('Descreva o motivo:', '');
+        if (!motivo) return;
+      }
+      fecha();
+      botao.disabled = true;
+      botao.textContent = 'Chamando…';
+      chamar('chamar', { id: id, motivo: motivo, quem: eu || 'Voluntário' })
+        .then(function (r) {
+          aviso('Responsável acionado às ' + r.hora + '.', false);
+          telaSala();
+        })
+        .catch(function (e) {
+          aviso(e.message, true);
+          botao.disabled = false;
+          botao.textContent = 'Chamar o responsável';
+        });
+    };
+  });
 }
 
 /* Histórico de observações de uma criança, por culto e por quem registrou. */

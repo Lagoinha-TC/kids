@@ -196,6 +196,34 @@ function cartaoRosto(c) {
   return h;
 }
 
+/* O voluntário pediu a presença do responsável.
+ * O pai vê o motivo e toca em "Estou indo" — isso volta para a planilha.
+ */
+function painelChamado(c) {
+  var ch = c.chamado;
+  var jaAvisou = String(ch.paiAvisou || '').toLowerCase() === 'sim';
+  var h = '<div class="chamado-painel' + (jaAvisou ? ' avisado' : '') + '">';
+  h += '<div class="chamado-ico">!</div>';
+  h += '<div class="chamado-corpo">';
+  h += '<div class="chamado-titulo">A equipe está chamando você</div>';
+  h += '<div class="chamado-motivo">' + esc(ch.motivo || 'Motivo não informado') + '</div>';
+  h += '<div class="chamado-hora">Chamado às ' + esc(ch.chamadoEm || '') +
+       (ch.chamadoPor ? ' por ' + esc(ch.chamadoPor) : '') + '</div>';
+
+  if (jaAvisou) {
+    h += '<div class="chamado-confirmado">✓ Você avisou que está indo às ' +
+         esc(ch.avisoEm || '') + '</div>';
+    h += '<div class="chamado-dica">Desça até a sala ' + esc(c.sala || '') +
+         '. A equipe está esperando por você.</div>';
+  } else {
+    h += '<button class="btn-estou-indo" data-indo="' + esc(c.id) + '">' +
+         'Estou indo</button>';
+    h += '<div class="chamado-dica">Toque para avisar a equipe de que você já está a caminho.</div>';
+  }
+  h += '</div></div>';
+  return h;
+}
+
 function pintarFamilia(r, primeiraVez) {
   var f = r.familia;
   var sel = {};
@@ -273,6 +301,9 @@ function pintarFamilia(r, primeiraVez) {
              'Fazer check-out</button>';
         h += '<div class="saida-leg">Mostre o código ao voluntário na saída</div>';
         h += '</div>';
+
+        // ---- chamado do voluntário ----
+        if (c.chamado) h += painelChamado(c);
       } else {
         h += '<label class="check-linha">' +
              '<input type="checkbox" data-sel="' + esc(c.id) + '"' +
@@ -323,6 +354,23 @@ function pintarFamilia(r, primeiraVez) {
     document.querySelectorAll('[data-editar]').forEach(function (b) {
       b.onclick = function () { telaCrianca(b.getAttribute('data-editar')); };
     });
+    document.querySelectorAll('[data-indo]').forEach(function (b) {
+      b.onclick = function () {
+        var id = b.getAttribute('data-indo');
+        b.disabled = true;
+        b.textContent = 'Avisando…';
+        chamar('estouIndo', { id: id, resposta: 'Estou indo' })
+          .then(function (r) {
+            telaFamilia(idFamilia, codigo, false);
+          })
+          .catch(function (e) {
+            aviso(e.message, true);
+            b.disabled = false;
+            b.textContent = 'Estou indo';
+          });
+      };
+    });
+
     document.querySelectorAll('[data-sair]').forEach(function (b) {
       b.onclick = function () {
         if (!confirm('Confirmar a retirada?')) return;
