@@ -409,11 +409,65 @@ function cultosAtuais() {
   return out.length ? out : padrao;
 }
 
+/* Descobre o culto pela hora em que a ficha foi preenchida.
+ *
+ * Usa a aba Cultos (Culto, Dias, Das, Até) e uma folga: as pessoas
+ * chegam antes e às vezes registram depois. Fora de qualquer janela,
+ * NÃO chuta um culto — devolve o carimbo para conferência.
+ */
+var FOLGA_ANTES = 90;   // minutos
+var FOLGA_DEPOIS = 60;  // minutos
+
+function minutosDoDia(txt) {
+  var m = String(txt || '').trim().match(/^(\d{1,2})[:hH](\d{2})/);
+  if (!m) return null;
+  return parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
+}
+
+function deduzirCulto(ref) {
+  var d = ref || new Date();
+  var diaSemana = ['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'][d.getDay()];
+  var agora = d.getHours() * 60 + d.getMinutes();
+
+  var aba = planilha().getSheetByName(ABA_CULTOS);
+  if (aba && aba.getLastRow() > 1) {
+    var dados = aba.getDataRange().getValues();
+    var cab = dados[0];
+    var cNome = acharColuna(cab, ['culto', 'nome']);
+    var cDias = acharColuna(cab, ['dias', 'dia']);
+    var cDas  = acharColuna(cab, ['das', 'inicio']);
+    var cAte  = acharColuna(cab, ['ate', 'fim']);
+
+    for (var i = 1; i < dados.length; i++) {
+      var nome = cNome >= 0 ? String(dados[i][cNome] || '').trim() : '';
+      if (!nome) continue;
+      var dias = cDias >= 0 ? String(dados[i][cDias] || '') : '';
+      if (dias && normalizar(dias).indexOf(normalizar(diaSemana)) === -1) continue;
+
+      var ini = minutosDoDia(cDas >= 0 ? dados[i][cDas] : '');
+      var fim = minutosDoDia(cAte >= 0 ? dados[i][cAte] : '');
+      if (ini === null || fim === null) continue;
+
+      if (agora >= ini - FOLGA_ANTES && agora <= fim + FOLGA_DEPOIS) return nome;
+    }
+  }
+  return '';   // fora de janela: o motor decide o que gravar
+}
+
+/* O que vai na coluna Culto: o nome do culto ou a marca de fora do horário. */
+function cultoDaFicha(ref) {
+  var d = ref || new Date();
+  var porJanela = deduzirCulto(d);
+  if (porJanela) return porJanela;
+
+  // sem janela: mantém a regra antiga só como último recurso, marcando
+  if (d.getDay() === 0) return d.getHours() < 13 ? 'Família Manhã' : 'Família Noite';
+  if (d.getDay() === 3) return 'Culto Fé';
+  return 'Fora do horário';
+}
+
 function cultoSugerido() {
-  var d = new Date(), dia = d.getDay(), h = d.getHours();
-  if (dia === 0) return h < 13 ? 'Família Manhã' : 'Família Noite';
-  if (dia === 3) return 'Culto Fé';
-  return 'Outro';            // sábado (Legacy) não tem Kids
+  return cultoDaFicha(new Date());
 }
 
 // "Sim" / "Não" aceitando acento, caixa e variações
@@ -667,7 +721,8 @@ function lerCriancas(ref) {
   var cQualAler = acharColuna(cab, ['qual alergia']);
   var cRest = acharColuna(cab, ['restricao alimentar']);
   var cQualRest = acharColuna(cab, ['qual restricao']);
-  var cNec = acharColuna(cab, ['necessidade especifica']);
+  var cNec = acharColuna(cab, ['necessidade de cuidado especifico',
+                               'necessidade especifica']);
   var cQualNec = acharColuna(cab, ['qual necessidade']);
   var cOrient = acharColuna(cab, ['orientacao aos professores', 'orientacao']);
   // "Categoria" fica depois do Código; buscar pelo nome exato evita
@@ -836,7 +891,7 @@ function gravarCrianca(aba, cab, dados) {
   poe(['qual alergia'], dados.qualAlergia);
   poe(['restricao alimentar'], dados.restricao);
   poe(['qual restricao'], dados.qualRestricao);
-  poe(['necessidade especifica'], dados.necessidade);
+  poe(['necessidade de cuidado especifico', 'necessidade especifica'], dados.necessidade);
   poe(['categoria'], dados.categoria || '');
   poe(['qual necessidade'], dados.qualNecessidade);
   poe(['orientacao aos professores', 'orientacao'], dados.orientacao);
@@ -1265,7 +1320,9 @@ function atualizarCrianca(p) {
   if (p.qualAlergia !== undefined) poe(['qual alergia'], String(p.qualAlergia));
   if (p.restricao !== undefined) poe(['restricao alimentar'], String(p.restricao));
   if (p.qualRestricao !== undefined) poe(['qual restricao'], String(p.qualRestricao));
-  if (p.necessidade !== undefined) poe(['necessidade especifica'], String(p.necessidade));
+  if (p.necessidade !== undefined) {
+    poe(['necessidade de cuidado especifico', 'necessidade especifica'], String(p.necessidade));
+  }
   if (p.categoria !== undefined) poe(['categoria'], String(p.categoria));
   if (p.qualNecessidade !== undefined) poe(['qual necessidade'], String(p.qualNecessidade));
   if (p.orientacao !== undefined) poe(['orientacao aos professores', 'orientacao'], String(p.orientacao));
@@ -1350,7 +1407,7 @@ function abrirCheckin(params) {
   poe(['codigo do dia'], codigoDia);      // muda a cada check-in
   poe(['entrada'], agora);
   poe(['saida'], '');
-  poe(['culto'], String(params.culto || cultoSugerido()));
+  poe(['culto'], String(params.culto || cultoDaFicha(agora)));
   poe(['observacao'], '');
   poe(['registrado por'], String(params.quem || ''));
   poe(['whatsapp do dia'], telDia);

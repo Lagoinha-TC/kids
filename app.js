@@ -237,6 +237,7 @@ function painelChamado(c) {
 
 function pintarFamilia(r, primeiraVez) {
   var f = r.familia;
+  idFamiliaAtual = f.id || idFamiliaAtual;
   var sel = {};
   r.criancas.forEach(function (c) { sel[c.id] = !c.presente && !c.saida; });
 
@@ -787,8 +788,6 @@ function telaCadastro() {
     h += '<label for="tel">Telefone / WhatsApp</label>';
     h += '<input id="tel" type="tel" inputmode="tel" value="' + esc(cad.telefone) +
          '" placeholder="(00) 00000-0000">';
-    h += '<label for="email">E-mail <span class="opc">opcional</span></label>';
-    h += '<input id="email" type="email" value="' + esc(cad.email) + '">';
     h += '<label for="par">Parentesco com a criança</label>';
     h += '<input id="par" value="' + esc(cad.parentesco) + '" placeholder="Mãe, pai, avó, tutor...">';
     h += '</div>';
@@ -802,7 +801,7 @@ function telaCadastro() {
     cad.criancas.forEach(function (c, i) {
       h += '<div class="painel-form bloco-filho" data-filho="' + i + '">';
       h += '<div class="filho-titulo">Criança ' + (i + 1) + '</div>';
-      h += blocoFoto(c.foto, 'f-foto', i);
+      h += blocoFoto(c.foto, 'f-foto', i, true);
       h += '<label>Nome completo</label><input class="f-nome" value="' + esc(c.nome) + '">';
       h += '<label>Data de nascimento</label><input class="f-nasc" type="date" max="' + hojeISO() + '" value="' + esc(c.nascimento) + '">';
       h += '<div class="idade-calc"></div>';
@@ -971,7 +970,8 @@ function ligarEtapa() {
 function salvarEtapa1() {
   cad.responsavel = document.getElementById('resp').value.trim();
   cad.telefone = soDigitos(document.getElementById('tel').value);
-  cad.email = document.getElementById('email').value.trim();
+  var elEmail = document.getElementById('email');
+  cad.email = elEmail ? elEmail.value.trim() : '';
   cad.parentesco = document.getElementById('par').value.trim();
   if (!cad.responsavel) { aviso('Informe seu nome completo.', true); return false; }
   if (cad.telefone.length < 10) { aviso('Informe o WhatsApp com DDD.', true); return false; }
@@ -995,6 +995,11 @@ function salvarEtapa2(silencioso) {
     var c = cad.criancas[i];
     if (!c.nome) { aviso('A criança ' + (i + 1) + ' está sem nome completo.', true); return false; }
     if (!c.nascimento) { aviso('Falta a data de nascimento de ' + c.nome + '.', true); return false; }
+    if (!c.foto) {
+      aviso('Tire ou escolha a foto do rosto de ' + nomeCurto(c.nome) +
+            '. É ela que ajuda a equipe a reconhecer a criança.', true);
+      return false;
+    }
   }
   return true;
 }
@@ -1116,8 +1121,11 @@ function finalizarCadastro() {
    ESPAÇO DE UPLOAD DA FOTO
    Caixa grande, com o rosto já visível. No celular abre a câmera.
    ========================================================== */
-function blocoFoto(dataUrl, classe, indice) {
+function blocoFoto(dataUrl, classe, indice, obrigatoria) {
   var h = '<div class="foto-campo ' + classe + '" data-foto-idx="' + indice + '">';
+  if (obrigatoria) {
+    h += '<div class="foto-obrig">Foto do rosto <span class="obrig">obrigatório</span></div>';
+  }
   if (dataUrl) {
     h += '<img class="foto-prev" src="' + dataUrl + '" alt="">';
     h += '<div class="foto-txt">Toque para trocar a foto</div>';
@@ -1169,24 +1177,70 @@ function cabeca(titulo, aoVoltar) {
          '<span class="cabeca-tit">' + esc(titulo) + '</span></div>';
 }
 
+/* O culto vem do horário (aba Cultos). O pai vê qual foi o entendido
+ * e só mexe se estiver errado — assim não acrescenta uma pergunta a
+ * quem chega, e ninguém fica sem check-in por estar fora da janela.
+ */
 function blocoCulto() {
+  var escolhido = cultoEscolhido || cultoSugerido;
+  var fora = !escolhido || escolhido === 'Fora do horário';
+
   var h = '<div class="painel-form bloco-culto">';
   h += '<div class="dia-hoje">' + esc(nomeDia(new Date())) + '</div>';
-  h += '<label for="selCulto">Culto de hoje</label>';
-  h += '<select id="selCulto">';
-  cultos.forEach(function (c) {
-    var s = (c === cultoEscolhido || (!cultoEscolhido && c === cultoSugerido)) ? ' selected' : '';
-    h += '<option value="' + esc(c) + '"' + s + '>' + esc(c) + '</option>';
-  });
-  h += '</select></div>';
+
+  if (fora) {
+    h += '<label for="selCulto">Qual culto você está assistindo?</label>';
+    h += '<div class="culto-aviso">Não consegui identificar pelo horário. ' +
+         'Escolha para a criança entrar na sala certa.</div>';
+    h += '<select id="selCulto">';
+    h += '<option value="">Escolha o culto</option>';
+    cultos.forEach(function (c) {
+      if (c === 'Fora do horário') return;
+      h += '<option value="' + esc(c) + '">' + esc(c) + '</option>';
+    });
+    h += '</select>';
+  } else {
+    h += '<div class="culto-ok">';
+    h += '<div class="culto-ok-rot">Culto de hoje</div>';
+    h += '<div class="culto-ok-nome">' + esc(escolhido) + '</div>';
+    h += '<button class="culto-trocar" id="trocarCulto">Não é este? Trocar</button>';
+    h += '</div>';
+    h += '<div class="culto-lista" id="cultoLista" style="display:none">';
+    cultos.forEach(function (c) {
+      if (c === 'Fora do horário') return;
+      h += '<button class="culto-op' + (c === escolhido ? ' on' : '') +
+           '" data-culto="' + esc(c) + '">' + esc(c) + '</button>';
+    });
+    h += '</div>';
+  }
+  h += '</div>';
   return h;
 }
 function ligarCulto() {
   var s = document.getElementById('selCulto');
-  if (!s) return;
-  cultoEscolhido = s.value;
-  s.onchange = function () { cultoEscolhido = s.value; };
+  if (s) {
+    cultoEscolhido = s.value;
+    s.onchange = function () { cultoEscolhido = s.value; };
+  }
+
+  var trocar = document.getElementById('trocarCulto');
+  if (trocar) trocar.onclick = function (e) {
+    e.preventDefault();
+    var lista = document.getElementById('cultoLista');
+    if (lista) {
+      lista.style.display = lista.style.display === 'none' ? 'flex' : 'none';
+    }
+  };
+
+  document.querySelectorAll('[data-culto]').forEach(function (b) {
+    b.onclick = function () {
+      cultoEscolhido = b.getAttribute('data-culto');
+      telaFamilia(idFamiliaAtual, '', false);
+    };
+  });
 }
+
+var idFamiliaAtual = '';
 
 /* ==========================================================
    INÍCIO
