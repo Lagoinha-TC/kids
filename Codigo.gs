@@ -83,6 +83,20 @@ var CAB_CRIANCAS = [
 
 var CAB_AUTORIZADOS = ['Família', 'ID da criança', 'Nome', 'Telefone', 'Parentesco', 'Ativo'];
 
+/* Conferência do voluntário: a criança chegou na porta da sala?
+ * Vazio = ainda não confirmado. A hora fica registrada. */
+var CAB_FECHAMENTO = ['Data', 'Culto', 'Sala', 'Conferido por', 'Função',
+                      'Itens', 'Fechado em'];
+
+/* Checklist de fim de sala. Cada item marcado fica registrado. */
+var ITENS_FECHAMENTO = [
+  'Materiais conferidos e guardados',
+  'Sala limpa e organizada',
+  'Controle da televisão guardado',
+  'Crianças entregues aos responsáveis',
+  'Nenhum pertence esquecido'
+];
+
 var CAB_CHECKINS = [
   'Carimbo de data/hora', 'ID da criança', 'Nome', 'Sala', 'Código', 'Código do dia',
   'Entrada', 'Saída', 'Culto', 'Observação do voluntário', 'Registrado por',
@@ -100,10 +114,13 @@ var CAB_PRESENCAS = [
 var CAB_AULAS = ['Data', 'Dia da semana', 'Culto', 'Sala', 'Voluntário', 'Registrado em'];
 
 /* Turmas. A sala é SEMPRE calculada pela data de nascimento. */
+/* Turmas fixas. A sala da criança é calculada pela idade, COM EXCEÇÃO
+ * da classe mista: em alguns cultos duas turmas se juntam numa sala só.
+ * A correspondência culto -> sala mista vem da aba Salas. */
 var SALAS = [
-  { nome: 'Kids',     min: 3,  max: 6,  cor: '#F6C600', idade: '3 a 6 anos' },
-  { nome: 'Juniores', min: 7,  max: 9,  cor: '#F25940', idade: '7 a 9 anos' },
-  { nome: 'Link',     min: 10, max: 13, cor: '#3753D2', idade: '10 a 13 anos' }
+  { nome: 'Kids',     min: 3,  max: 6,  cor: '#F6C600', idade: '3 a 6 anos',  mistas: [] },
+  { nome: 'Juniores', min: 7,  max: 9,  cor: '#F25940', idade: '7 a 9 anos',  mistas: [] },
+  { nome: 'Link',     min: 10, max: 13, cor: '#3753D2', idade: '10 a 13 anos', mistas: [] }
 ];
 
 var CULTOS = ['Culto Fé', 'Família Manhã', 'Família Noite', 'Outro'];
@@ -132,9 +149,12 @@ function preparar() {
   garantirAba(ABA_CULTOS, CAB_CULTOS);
   garantirAba(ABA_OBSERVACOES, CAB_OBSERVACOES);
   garantirAba(ABA_CHAMADOS, CAB_CHAMADOS);
+  garantirAba('Fechamentos', CAB_FECHAMENTO);
 
   // colunas que chegaram depois
   garantirColuna(ABA_CRIANCAS, 'Código');
+  garantirColuna(ABA_CHECKINS, 'Conferido em');
+  garantirColuna(ABA_CHECKINS, 'Conferido por');
   garantirColuna(ABA_CRIANCAS, 'Família');
   garantirColuna(ABA_CRIANCAS, 'Alergia');
   garantirColuna(ABA_CRIANCAS, 'Qual alergia');
@@ -236,6 +256,13 @@ function rotear(acao, p) {
     case 'chamados':   return lerChamados(p);
     case 'fecharChamado': return fecharChamado(p);
     case 'saida':      return marcarSaida(p);
+    case 'confirmarPresenca': return confirmarPresenca(p);
+    case 'desfazerPresenca':  return desfazerPresenca(p);
+    case 'itensFechamento':   return itensFechamento();
+    case 'fecharSala':        return fecharSala(p);
+    case 'lerFechamento':     return lerFechamento(p);
+    case 'painelDia':         return painelDoDia(p);
+    case 'observacaoSala':    return observacaoSala(p);
     case 'aula':       return gravarAula(p);
     case 'aulaHoje':   return lerAulaDeHoje(p);
 
@@ -364,6 +391,48 @@ function salaDaIdade(idade) {
   return 'Acima de ' + salas[salas.length - 1].max + ' anos';
 }
 
+/* A sala mistas tem, na aba Salas, a lista das turmas que ela junta.
+ * Devolve a sala certa para esta idade NESTE culto. */
+function salaDoCulto(idade, culto) {
+  if (idade === null || idade === undefined) return '';
+  var salas = salasAtuais();
+
+  // 1. alguma sala mista cobre esta idade e é deste culto?
+  for (var i = 0; i < salas.length; i++) {
+    var s = salas[i];
+    if (!s.mistas || !s.mistas.length) continue;
+    if (idade < s.min || idade > s.max) continue;
+    if (s.mistas.indexOf(culto) === -1) continue;
+    return s.nome;
+  }
+
+  // 2. senão, a turma fixa pela idade
+  for (var j = 0; j < salas.length; j++) {
+    var t = salas[j];
+    if (t.mistas && t.mistas.length) continue;   // mista não é turma fixa
+    if (idade >= t.min && idade <= t.max) return t.nome;
+  }
+
+  if (idade < salas[0].min) return 'Abaixo de ' + salas[0].min + ' anos';
+  return 'Acima de ' + salas[salas.length - 1].max + ' anos';
+}
+
+/* A sala mista junta duas turmas? Então a lista dela mostra as duas. */
+function salasQueAlimentam(nomeSala) {
+  var salas = salasAtuais();
+  var alvo = salas.filter(function (s) { return s.nome === nomeSala; })[0];
+  if (!alvo) return [];
+  if (alvo.mistas && alvo.mistas.length) {
+    // devolve as turmas fixas cujas idades a mista cobre
+    return salas.filter(function (s) {
+      if (s.mistas && s.mistas.length) return false;
+      return s.min >= alvo.min && s.max <= alvo.max;
+    }).map(function (s) { return s.nome; });
+  }
+  // sala fixa: inclui as mistas que a contêm e são do culto de hoje
+  return [alvo.nome];
+}
+
 function turmaValida(i) {
   if (i === null || i === undefined) return false;
   return i >= SALAS[0].min && i <= SALAS[SALAS.length - 1].max;
@@ -383,6 +452,7 @@ function salasAtuais() {
   var cMax  = acharColuna(cab, ['idade maxima', 'max']);
   var cFai  = acharColuna(cab, ['faixa etaria', 'faixa']);
   var cCor  = acharColuna(cab, ['cor']);
+  var cFai2 = acharColuna(cab, ['salas', 'faixa de salas', 'turmas']);
 
   var out = [];
   for (var i = 1; i < d.length; i++) {
@@ -391,10 +461,18 @@ function salasAtuais() {
     var min = parseInt(d[i][cMin], 10);
     var max = parseInt(d[i][cMax], 10);
     if (isNaN(min) || isNaN(max)) continue;
+    // "Kids+Juniores" junta duas turmas numa sala só
+    var mistas = cFai2 >= 0
+      ? String(d[i][cFai2] || '').split('+')
+          .map(function (x) { return x.trim(); })
+          .filter(function (x) { return !!x; })
+      : [];
+
     out.push({
       nome: nome, min: min, max: max,
       cor: cCor >= 0 ? String(d[i][cCor] || '#3753D2').trim() : '#3753D2',
-      idade: cFai >= 0 ? String(d[i][cFai] || '').trim() : (min + ' a ' + max + ' anos')
+      idade: cFai >= 0 ? String(d[i][cFai] || '').trim() : (min + ' a ' + max + ' anos'),
+      mistas: mistas
     });
   }
   return out.length ? out : SALAS;
@@ -402,7 +480,8 @@ function salasAtuais() {
 
 function listaDeSalas() {
   return salasAtuais().map(function (s) {
-    return { nome: s.nome, cor: s.cor, idade: s.idade, min: s.min, max: s.max };
+    return { nome: s.nome, cor: s.cor, idade: s.idade, min: s.min, max: s.max,
+             mistas: s.mistas || [] };
   });
 }
 
@@ -1465,7 +1544,8 @@ function abrirCheckin(params) {
   var codigoDia = codigoDoDia(new Date());
 
   var idadeCulto = crianca.nascimento ? idadeEm(crianca.nascimento, new Date()) : crianca.idade;
-  var sala = salaDaIdade(idadeCulto);
+  var cultoFicha = String(params.culto || cultoDaFicha(new Date()));
+  var sala = salaDoCulto(idadeCulto, cultoFicha);
   if (!turmaValida(idadeCulto)) {
     throw new Error('Esta criança está com ' + idadeCulto +
       ' anos, fora das turmas do Kids. Procure a equipe.');
@@ -1488,7 +1568,7 @@ function abrirCheckin(params) {
   poe(['codigo do dia'], codigoDia);      // muda a cada check-in
   poe(['entrada'], agora);
   poe(['saida'], '');
-  poe(['culto'], String(params.culto || cultoDaFicha(agora)));
+  poe(['culto'], cultoFicha);
   poe(['observacao'], '');
   poe(['registrado por'], String(params.quem || ''));
   poe(['whatsapp do dia'], telDia);
@@ -1590,6 +1670,8 @@ function fazerCheckout(p) {
   var cSai = acharColuna(cab, ['saida']);
   var cQuem = acharColuna(cab, ['retirado por']);
   var cCodDia = acharColuna(cab, ['codigo do dia']);
+  var cConf = acharColuna(cab, ['conferido em']);
+  var cConfPor = acharColuna(cab, ['conferido por']);
   var cPar = acharColuna(cab, ['parentesco de quem retirou']);
 
   var agora = new Date();
@@ -1761,6 +1843,8 @@ function lerCheckinsDoDia(dia) {
   var cCulto = acharColuna(cab, ['culto']);
   var cQuem = acharColuna(cab, ['retirado por']);
   var cCodDia = acharColuna(cab, ['codigo do dia']);
+  var cConf = acharColuna(cab, ['conferido em']);
+  var cConfPor = acharColuna(cab, ['conferido por']);
 
   var out = [];
   for (var i = 1; i < dados.length; i++) {
@@ -1780,7 +1864,9 @@ function lerCheckinsDoDia(dia) {
       observacao: cObs >= 0 ? String(l[cObs] || '') : '',
       telefoneDia: cTelDia >= 0 ? soDigitos(l[cTelDia]) : '',
       culto: cCulto >= 0 ? String(l[cCulto] || '').trim() : '',
-      retiradoPor: cQuem >= 0 ? String(l[cQuem] || '').trim() : ''
+      retiradoPor: cQuem >= 0 ? String(l[cQuem] || '').trim() : '',
+      conferidoEm: (cConf >= 0 && l[cConf] instanceof Date) ? horaTxt(l[cConf]) : '',
+      conferidoPor: cConfPor >= 0 ? String(l[cConfPor] || '').trim() : ''
     });
   }
   return out;
@@ -1990,9 +2076,22 @@ function listaDaSala(p) {
   if (!sala) throw new Error('Escolha a sala.');
 
   var culto = String(p.culto || '').trim();
+  var aceitas = [sala];                 // a sala pedida
   var hoje = lerCheckinsDoDia(new Date());
+
+  // Sala mista (ex.: Kids/Juniores) também enxerga quem tem check-in na
+  // turma de origem, de antes dela existir. Nada de criança desaparecer.
+  var salas = salasAtuais();
+  var alvo = salas.filter(function (s) { return s.nome === sala; })[0];
+  if (alvo && alvo.mistas && alvo.mistas.length) {
+    salas.forEach(function (t) {
+      if (t.mistas && t.mistas.length) return;
+      if (t.min >= alvo.min && t.max <= alvo.max) aceitas.push(t.nome);
+    });
+  }
+
   var daSala = hoje.filter(function (c) {
-    if (c.sala !== sala) return false;
+    if (aceitas.indexOf(c.sala) === -1) return false;
     if (culto && c.culto && c.culto !== culto) return false;
     return true;
   });
@@ -2437,6 +2536,16 @@ function gravarAula(p) {
     .map(function (n) { return n.trim(); })
     .filter(function (n) { return !!n; });
 
+  // função de cada um: "Meire=Apoio;Ana=Discipuladora"
+  var funcoes = {};
+  String(p.funcoes || '').split(';').forEach(function (par) {
+    var i = par.indexOf('=');
+    if (i < 0) return;
+    var nome = par.slice(0, i).trim();
+    var f = par.slice(i + 1).trim();
+    if (nome && f) funcoes[nome] = f;
+  });
+
   var aba = garantirAba(ABA_AULAS, CAB_AULAS);
   var dados = aba.getDataRange().getValues();
 
@@ -2447,7 +2556,12 @@ function gravarAula(p) {
     aba.deleteRow(i + 1);
   }
 
-  nomes.forEach(function (n) {
+  // "Fulana (Apoio)" — a função vai junto do nome, sem coluna nova
+  var nomesComFuncao = nomes.map(function (n) {
+    return funcoes[n] ? n + ' (' + funcoes[n] + ')' : n;
+  });
+
+  nomesComFuncao.forEach(function (n) {
     aba.appendRow([dia, DIAS_SEMANA[new Date().getDay()], culto, sala, n, new Date()]);
   });
 
@@ -2465,4 +2579,231 @@ function lerAulaDeHoje(p) {
       return a.data === dia && a.sala === sala && a.culto === culto;
     }).map(function (a) { return a.voluntario; })
   };
+}
+
+
+/* ==========================================================
+ * CONFERÊNCIA NA PORTA DA SALA
+ *
+ * O pai faz o check-in no celular; a criança ainda não está
+ * na sala. Quando ela chega, o voluntário toca no nome e a
+ * presença é confirmada com hora. É isso que separa
+ * "fez check-in" de "está aqui".
+ * ========================================================== */
+function confirmarPresenca(p) {
+  var id = String(p.id || '').trim();
+  if (!id) throw new Error('Criança não identificada.');
+
+  var aba = planilha().getSheetByName(ABA_CHECKINS);
+  if (!aba || aba.getLastRow() < 2) throw new Error('Nenhum check-in hoje.');
+
+  var dados = aba.getDataRange().getValues();
+  var cab = dados[0];
+  var cId = acharColuna(cab, ['id da crianca', 'id']);
+  var cEnt = acharColuna(cab, ['entrada']);
+  var cConf = acharColuna(cab, ['conferido em']);
+  var cQuem = acharColuna(cab, ['conferido por']);
+  if (cConf < 0) throw new Error('Falta a coluna de conferência na planilha.');
+
+  var agora = new Date();
+  var alvo = -1;
+  for (var i = dados.length - 1; i >= 1; i--) {
+    var ent = dados[i][cEnt];
+    if (!(ent instanceof Date) || !mesmoDia(ent, agora)) continue;
+    if (String(dados[i][cId] || '').trim() !== id) continue;
+    alvo = i + 1;
+    break;
+  }
+  if (alvo < 0) throw new Error('Esta criança não tem check-in hoje.');
+
+  var jaEstava = dados[alvo - 1][cConf] instanceof Date;
+
+  comTrava(function () {
+    aba.getRange(alvo, cConf + 1).setValue(agora).setNumberFormat('HH:mm');
+    if (cQuem >= 0) aba.getRange(alvo, cQuem + 1).setValue(String(p.quem || ''));
+    SpreadsheetApp.flush();
+  });
+
+  return { ok: true, id: id, jaEstava: jaEstava,
+           hora: Utilities.formatDate(agora, Session.getScriptTimeZone(), 'HH:mm') };
+}
+
+/* Desfaz a conferência (tocou sem querer) */
+function desfazerPresenca(p) {
+  var id = String(p.id || '').trim();
+  var aba = planilha().getSheetByName(ABA_CHECKINS);
+  if (!aba || aba.getLastRow() < 2) throw new Error('Nenhum check-in hoje.');
+
+  var dados = aba.getDataRange().getValues();
+  var cab = dados[0];
+  var cId = acharColuna(cab, ['id da crianca', 'id']);
+  var cEnt = acharColuna(cab, ['entrada']);
+  var cConf = acharColuna(cab, ['conferido em']);
+
+  var agora = new Date();
+  for (var i = dados.length - 1; i >= 1; i--) {
+    var ent = dados[i][cEnt];
+    if (!(ent instanceof Date) || !mesmoDia(ent, agora)) continue;
+    if (String(dados[i][cId] || '').trim() !== id) continue;
+    comTrava(function () {
+      aba.getRange(i + 1, cConf + 1).clearContent();
+      SpreadsheetApp.flush();
+    });
+    return { ok: true };
+  }
+  throw new Error('Check-in não encontrado.');
+}
+
+/* ==========================================================
+ * FECHAMENTO DA SALA — checklist do fim do culto
+ * ========================================================== */
+function itensFechamento() {
+  return { itens: ITENS_FECHAMENTO };
+}
+
+function fecharSala(p) {
+  var sala = String(p.sala || '').trim();
+  if (!sala) throw new Error('Escolha a sala.');
+  var culto = String(p.culto || cultoSugerido()).trim() || 'Outro';
+  var quem = String(p.quem || '').trim();
+  if (!quem) throw new Error('Quem está fechando a sala?');
+
+  var marcados = String(p.itens || '').split(';')
+    .map(function (x) { return x.trim(); })
+    .filter(function (x) { return !!x; });
+
+  // conferência: nenhuma criança pode estar sem saída registrada
+  var hoje = lerCheckinsDoDia(new Date());
+  var aceitas = [sala];
+  var salas = salasAtuais();
+  var alvo = salas.filter(function (s) { return s.nome === sala; })[0];
+  if (alvo && alvo.mistas && alvo.mistas.length) {
+    salas.forEach(function (t) {
+      if (t.mistas && t.mistas.length) return;
+      if (t.min >= alvo.min && t.max <= alvo.max) aceitas.push(t.nome);
+    });
+  }
+  var naSala = hoje.filter(function (c) {
+    return aceitas.indexOf(c.sala) !== -1 && c.culto === culto && !c.saida;
+  });
+
+  if (naSala.length && !ehSim(p.forcar)) {
+    throw new Error('Ainda há ' + naSala.length + ' criança(s) sem saída registrada: ' +
+      naSala.map(function (c) { return c.nome; }).join(', '));
+  }
+
+  var aba = garantirAba('Fechamentos', CAB_FECHAMENTO);
+  var dia = hojeTxt();
+  var dados = aba.getDataRange().getValues();
+  for (var i = dados.length - 1; i >= 1; i--) {
+    if (String(dados[i][0] || '').trim() !== dia) continue;
+    if (String(dados[i][1] || '').trim() !== culto) continue;
+    if (String(dados[i][2] || '').trim() !== sala) continue;
+    aba.deleteRow(i + 1);
+  }
+
+  comTrava(function () {
+    aba.appendRow([dia, culto, sala, quem, String(p.funcao || ''),
+                   marcados.join(' · '), new Date()]);
+    SpreadsheetApp.flush();
+  });
+
+  return { ok: true, sala: sala, culto: culto, itens: marcados,
+           criancas: hoje.filter(function (c) { return aceitas.indexOf(c.sala) !== -1 && c.culto === culto; }).length };
+}
+
+function lerFechamento(p) {
+  var sala = String(p.sala || '').trim();
+  var culto = String(p.culto || cultoSugerido()).trim() || 'Outro';
+  var dia = hojeTxt();
+  var aba = planilha().getSheetByName('Fechamentos');
+  if (!aba || aba.getLastRow() < 2) return { fechado: false, itens: ITENS_FECHAMENTO };
+  var d = aba.getDataRange().getValues();
+  for (var i = d.length - 1; i >= 1; i--) {
+    if (String(d[i][0] || '').trim() !== dia) continue;
+    if (String(d[i][1] || '').trim() !== culto) continue;
+    if (String(d[i][2] || '').trim() !== sala) continue;
+    return {
+      fechado: true, quem: String(d[i][3] || ''), funcao: String(d[i][4] || ''),
+      marcados: String(d[i][5] || '').split('·').map(function (x) { return x.trim(); }),
+      itens: ITENS_FECHAMENTO
+    };
+  }
+  return { fechado: false, itens: ITENS_FECHAMENTO };
+}
+
+/* Presenças do dia por sala, para o painel (sem nome de criança) */
+function painelDoDia(p) {
+  var hoje = lerCheckinsDoDia(new Date());
+  var salas = salasAtuais();
+  var cultos = {};
+
+  hoje.forEach(function (c) {
+    var k = c.culto || 'Outro';
+    if (!cultos[k]) cultos[k] = { culto: k, total: 0, naSala: 0, sairam: 0,
+                                  conferidas: 0, porSala: {} };
+    var g = cultos[k];
+    g.total++;
+    if (c.saida) g.sairam++; else g.naSala++;
+    if (c.conferidoEm) g.conferidas++;
+    var s = c.sala || '—';
+    if (!g.porSala[s]) g.porSala[s] = { sala: s, total: 0, naSala: 0, sairam: 0 };
+    g.porSala[s].total++;
+    if (c.saida) g.porSala[s].sairam++; else g.porSala[s].naSala++;
+  });
+
+  var lista = Object.keys(cultos).map(function (k) {
+    var g = cultos[k];
+    g.salas = Object.keys(g.porSala).map(function (x) { return g.porSala[x]; });
+    delete g.porSala;
+    return g;
+  });
+
+  // observações e chamados do dia
+  var obs = 0, cham = 0, chamAtendidos = 0;
+  try { obs = lerObservacoesDoDia().length; } catch (e) { obs = 0; }
+  try {
+    var ch = lerChamados({}).chamados.filter(function (x) { return x.data === hojeTxt(); });
+    cham = ch.length;
+    chamAtendidos = ch.filter(function (x) { return x.situacao === 'Atendido'; }).length;
+  } catch (e) { cham = 0; }
+
+  return {
+    data: hojeTxt(), diaSemana: DIAS_SEMANA[new Date().getDay()],
+    cultos: lista,
+    totalDia: hoje.length,
+    naSalaAgora: hoje.filter(function (c) { return !c.saida; }).length,
+    saidas: hoje.filter(function (c) { return !!c.saida; }).length,
+    conferidas: hoje.filter(function (c) { return !!c.conferidoEm; }).length,
+    observacoes: obs, chamados: cham, chamadosAtendidos: chamAtendidos,
+    salas: salas.map(function (s) { return { nome: s.nome, cor: s.cor, idade: s.idade }; })
+  };
+}
+
+function lerObservacoesDoDia() {
+  var aba = planilha().getSheetByName(ABA_OBSERVACOES);
+  if (!aba || aba.getLastRow() < 2) return [];
+  var d = aba.getDataRange().getValues();
+  var dia = hojeTxt();
+  return d.slice(1).filter(function (r) { return String(r[0] || '').trim() === dia; });
+}
+
+/* Observação sobre a SALA (não sobre uma criança específica).
+ * Grava na aba Observacoes com a criança vazia. */
+function observacaoSala(p) {
+  var sala = String(p.sala || '').trim();
+  var texto = String(p.texto || '').trim();
+  if (!sala) throw new Error('Escolha a sala.');
+  if (!texto) throw new Error('Escreva a observação.');
+
+  var culto = String(p.culto || cultoSugerido()).trim() || 'Outro';
+  var aba = garantirAba(ABA_OBSERVACOES, CAB_OBSERVACOES);
+  var dia = hojeTxt();
+
+  comTrava(function () {
+    aba.appendRow([dia, culto, sala, '', '(sala)', texto,
+                   String(p.quem || ''), new Date()]);
+    SpreadsheetApp.flush();
+  });
+  return { ok: true };
 }

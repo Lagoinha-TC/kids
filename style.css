@@ -1244,3 +1244,92 @@ textarea{min-height:70px;resize:vertical;line-height:1.4}
   font-size:11.5px;color:var(--cinza);text-align:center;
   line-height:1.45;margin-top:12px;
 }
+
+/* ==========================================================
+   FUNÇÃO DO VOLUNTÁRIO
+   ========================================================== */
+.funcoes{display:flex;gap:8px;margin-bottom:20px}
+.funcao-btn{
+  flex:1;padding:13px 8px;border:1px solid var(--borda);border-radius:11px;
+  background:#fff;font-family:inherit;font-size:12.5px;font-weight:700;
+  color:var(--texto2);cursor:pointer;
+}
+.funcao-btn.on{background:var(--azul);border-color:var(--azul);color:#fff}
+
+/* ==========================================================
+   CONFERIR PRESENÇA NA PORTA
+   ========================================================== */
+.btn-conferir{
+  width:100%;display:flex;align-items:center;justify-content:center;gap:9px;
+  margin-top:12px;padding:15px;border:0;border-radius:12px;
+  background:#1E8E4E;color:#fff;font-family:inherit;
+  font-size:14px;font-weight:800;cursor:pointer;
+}
+.btn-conferir:active{background:#176F3D}
+.conf-ico{font-size:17px;line-height:1}
+.btn-conferido{
+  width:100%;margin-top:12px;padding:13px;border:1px solid #BFE3CC;
+  border-radius:12px;background:#F1FAF4;color:#176F3D;
+  font-family:inherit;font-size:13.5px;font-weight:800;cursor:pointer;
+}
+.desconf{
+  font-weight:600;font-size:11px;color:var(--cinza);
+  text-decoration:underline;margin-left:6px;
+}
+.conf-ok{
+  color:#1E8E4E;font-weight:800;
+}
+
+/* ==========================================================
+   FECHAR A SALA
+   ========================================================== */
+.fechar-barra{
+  margin:22px 0 6px;padding:16px 17px;border:1px solid var(--borda);
+  border-radius:13px;background:#fff;
+}
+.fechar-txt{font-size:12px;color:var(--cinza);margin-bottom:11px;line-height:1.45}
+.btn-fechar-sala{
+  width:100%;padding:14px;border:0;border-radius:11px;
+  background:#1D1D1B;color:#fff;font-family:inherit;
+  font-size:14px;font-weight:800;cursor:pointer;
+}
+.btn-fechar-sala:active{background:#000}
+
+.fech-sala{
+  background:#1D1D1B;color:#fff;border-radius:13px;padding:18px;
+  text-align:center;font-size:19px;font-weight:800;margin-bottom:6px;
+}
+.fech-sub{font-size:12px;color:var(--cinza);text-align:center;margin-bottom:18px}
+.fech-lista{margin-bottom:16px}
+.fech-item{
+  display:flex;gap:12px;align-items:flex-start;padding:15px 16px;
+  background:#fff;border:1px solid var(--borda);border-radius:12px;
+  margin-bottom:8px;cursor:pointer;font-size:13.5px;line-height:1.4;
+  color:var(--preto);font-weight:600;
+}
+.fech-item input{
+  width:20px;height:20px;flex-shrink:0;margin-top:1px;
+  accent-color:#1E8E4E;
+}
+.fech-item:has(input:checked){background:#F1FAF4;border-color:#BFE3CC}
+.fech-leg{
+  font-size:11px;color:var(--cinza);text-align:center;
+  margin-top:12px;line-height:1.45;
+}
+.fech-pronto{text-align:center;padding:34px 0 10px}
+.fech-ok-ico{
+  width:62px;height:62px;border-radius:50%;background:#1E8E4E;color:#fff;
+  display:flex;align-items:center;justify-content:center;
+  font-size:32px;font-weight:800;margin:0 auto 16px;
+}
+.fech-ok-tit{font-size:23px;margin:0 0 6px}
+.fech-ok-sub{font-size:13px;color:var(--cinza);margin-bottom:24px}
+.fech-conf{
+  background:#fff;border:1px solid var(--borda);border-radius:13px;
+  padding:16px 17px;margin-bottom:18px;
+}
+.fech-conf-lin{
+  display:flex;gap:10px;font-size:13px;line-height:1.45;
+  color:var(--texto2);padding:6px 0;
+}
+.fech-conf-ok{color:#1E8E4E;font-weight:800;flex-shrink:0}

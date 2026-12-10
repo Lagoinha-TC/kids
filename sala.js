@@ -7,6 +7,9 @@
 var API = (typeof KIDS_API !== 'undefined') ? KIDS_API : '';
 var CHAVE_EU = 'kids.vol.eu';
 var CHAVE_SALA = 'kids.vol.sala';
+var CHAVE_FUNCAO = 'kids.vol.funcao';
+var funcaoAtual = '';
+var FUNCOES = ['Discipulador', 'Apoio', 'Coordenação'];
 
 var app = document.getElementById('app');
 var eu = null;
@@ -189,6 +192,14 @@ function telaSalas() {
        '<i>Check-in e cadastro de quem está chegando</i></span>' +
        '<span class="fila-seta">›</span></button>';
 
+  h += '<div class="sub">Qual é a sua função hoje?</div>';
+  h += '<div class="funcoes" id="funcoes">';
+  FUNCOES.forEach(function (f) {
+    h += '<button class="funcao-btn' + (f === funcaoAtual ? ' on' : '') +
+         '" data-funcao="' + esc(f) + '">' + esc(f) + '</button>';
+  });
+  h += '</div>';
+
   h += '<div class="sub">Qual classe você está atendendo?</div>';
 
   h += '<div class="salas">';
@@ -213,6 +224,16 @@ function telaSalas() {
     cultoEscolhido = sel.value;
     sel.onchange = function () { cultoEscolhido = sel.value; };
   }
+
+  document.querySelectorAll('[data-funcao]').forEach(function (b) {
+    b.onclick = function () {
+      funcaoAtual = b.getAttribute('data-funcao');
+      guardar(CHAVE_FUNCAO, funcaoAtual);
+      document.querySelectorAll('[data-funcao]').forEach(function (x) {
+        x.classList.toggle('on', x.getAttribute('data-funcao') === funcaoAtual);
+      });
+    };
+  });
 
   document.getElementById('irFila').onclick = function () { telaFila(); };
 
@@ -265,6 +286,11 @@ function pintarSala(r) {
     h += '<div class="card"><div class="n">' + (r.total - r.presentes) + '</div><div class="l">Retiradas</div></div>';
     h += '</div>';
 
+    h += '<div class="fechar-barra">';
+    h += '<div class="fechar-txt">No fim do culto, confira e entregue a sala.</div>';
+    h += '<button class="btn-fechar-sala" id="btnFechar">Fechar a sala</button>';
+    h += '</div>';
+
     h += '<div id="msg"></div>';
 
     if (!r.criancas.length) {
@@ -295,9 +321,22 @@ function pintarSala(r) {
         if (c.necessidade) h += '<div class="alerta-saude">⚠ ' + esc(c.necessidade) + '</div>';
 
         h += '<div class="crianca-info">';
-        h += '<span>Entrada <b>' + esc(c.entrada) + '</b></span>';
+        h += '<span>Check-in <b>' + esc(c.entrada) + '</b></span>';
+        if (c.conferidoEm) h += '<span class="conf-ok">✓ na sala ' + esc(c.conferidoEm) + '</span>';
         if (c.saida) h += '<span class="saiu-txt">Saiu <b>' + esc(c.saida) + '</b></span>';
         h += '</div>';
+
+        // ---- conferir a presença na porta ----
+        if (!c.saida) {
+          if (!c.conferidoEm) {
+            h += '<button class="btn-conferir" data-conf="' + esc(c.id) + '">' +
+                 '<span class="conf-ico">✓</span> Chegou — confirmar presença</button>';
+          } else {
+            h += '<button class="btn-conferido" data-desconf="' + esc(c.id) + '">' +
+                 'Presente' + (c.conferidoPor ? ' · ' + esc(String(c.conferidoPor).split(' ')[0]) : '') +
+                 ' <span class="desconf">desfazer</span></button>';
+          }
+        }
 
         // ---- contato do pai ----
         if (c.telefone) {
@@ -407,6 +446,29 @@ function pintarSala(r) {
         }).catch(function (e) {
           caixa.innerHTML = '<div class="hist-vazio">' + esc(e.message) + '</div>';
         });
+      };
+    });
+
+    var bf = document.getElementById('btnFechar');
+    if (bf) bf.onclick = function () { telaFechamento(); };
+
+    document.querySelectorAll('[data-conf]').forEach(function (b) {
+      b.onclick = function () {
+        var id = b.getAttribute('data-conf');
+        b.disabled = true;
+        b.textContent = 'Confirmando…';
+        chamar('confirmarPresenca', { id: id, quem: eu })
+          .then(function () { telaSala(); })
+          .catch(function (e) { b.disabled = false; aviso(e.message, true); });
+      };
+    });
+
+    document.querySelectorAll('[data-desconf]').forEach(function (b) {
+      b.onclick = function () {
+        if (!confirm('Desfazer a presença desta criança?')) return;
+        chamar('desfazerPresenca', { id: b.getAttribute('data-desconf') })
+          .then(function () { telaSala(); })
+          .catch(function (e) { aviso(e.message, true); });
       };
     });
 
@@ -695,6 +757,7 @@ eu = ler(CHAVE_EU, null);
 salaAtual = ler(CHAVE_SALA, '');
 
 function abrir() {
+  funcaoAtual = ler(CHAVE_FUNCAO, '') || '';
   cultoSugerido = cultoLocal();
   chamar('cultos').then(function (c) {
     if (c.cultos && c.cultos.length) cultos = c.cultos;
@@ -999,4 +1062,107 @@ function salvarCadastroFila() {
     b.disabled = false; b.textContent = 'Salvar e fazer check-in';
     aviso(e.message, true);
   });
+}
+
+/* ==========================================================
+   FECHAMENTO DA SALA — checklist do fim do culto
+   ========================================================== */
+function telaFechamento() {
+  chamar('lerFechamento', { sala: salaAtual, culto: cultoEscolhido || cultoSugerido })
+    .then(function (r) {
+      if (r.fechado) return pintarFechado(r);
+
+      var h = '';
+      h += '<div class="fila-cabeca">';
+      h += '<button class="voltar-fila" id="voltaFech">←</button>';
+      h += '<div><div class="ola-rotulo">Fim do culto</div>';
+      h += '<h1 class="ola">Fechar sala</h1></div></div>';
+
+      h += '<div class="fech-sala">' + esc(salaAtual) + '</div>';
+      h += '<div class="fech-sub">Confira antes de entregar a sala.</div>';
+      h += '<div id="msg"></div>';
+
+      h += '<div class="fech-lista">';
+      (r.itens || []).forEach(function (it, i) {
+        h += '<label class="fech-item">' +
+             '<input type="checkbox" class="fech-ck" data-item="' + i + '">' +
+             '<span>' + esc(it) + '</span></label>';
+      });
+      h += '</div>';
+
+      h += '<div class="painel-form">';
+      h += '<label for="fechObs">Algo a registrar sobre a sala? <span class="opc">opcional</span></label>';
+      h += '<textarea id="fechObs" rows="3" placeholder="Ex.: quebrou uma cadeira, faltou material"></textarea>';
+      h += '</div>';
+
+      h += '<button class="btn btn-azul" id="fechOk">Fechar a sala</button>';
+      h += '<button class="btn btn-claro" id="fechVolta">← Voltar sem fechar</button>';
+      h += '<div class="fech-leg">Só é possível fechar quando todas as crianças tiverem saída registrada.</div>';
+
+      app.innerHTML = h;
+
+      document.getElementById('voltaFech').onclick = function () { telaSala(); };
+      document.getElementById('fechVolta').onclick = function () { telaSala(); };
+      document.getElementById('fechOk').onclick = function () { mandarFechamento(r.itens); };
+    })
+    .catch(function (e) {
+      aviso(e.message, true);
+    });
+}
+
+function mandarFechamento(itens) {
+  var marcados = [];
+  document.querySelectorAll('.fech-ck').forEach(function (ck) {
+    if (ck.checked) marcados.push(itens[parseInt(ck.getAttribute('data-item'), 10)]);
+  });
+
+  var faltam = (itens || []).filter(function (x) { return marcados.indexOf(x) === -1; });
+  if (faltam.length) {
+    aviso('Ainda falta marcar: ' + faltam[0], true);
+    return;
+  }
+
+  var obs = (document.getElementById('fechObs') || {}).value || '';
+  var b = document.getElementById('fechOk');
+  b.disabled = true; b.textContent = 'Fechando…';
+
+  chamar('fecharSala', {
+    sala: salaAtual, culto: cultoEscolhido || cultoSugerido,
+    quem: eu, funcao: funcaoAtual,
+    itens: marcados.join(';')
+  }).then(function () {
+    if (obs.trim()) {
+      return chamar('observacaoSala', { sala: salaAtual, texto: obs.trim(), quem: eu });
+    }
+  }).then(function () {
+    telaFechado({ itens: marcados, quem: eu });
+  }).catch(function (e) {
+    b.disabled = false; b.textContent = 'Fechar a sala';
+    aviso(e.message, true);
+  });
+}
+
+function telaFechado(r) {
+  var h = '';
+  h += '<div class="fech-pronto">';
+  h += '<div class="fech-ok-ico">✓</div>';
+  h += '<h1 class="fech-ok-tit">Sala fechada</h1>';
+  h += '<div class="fech-ok-sub">' + esc(salaAtual) + ' · ' + esc(eu || '') + '</div>';
+  h += '</div>';
+
+  if (r.itens && r.itens.length) {
+    h += '<div class="fech-conf">';
+    r.itens.forEach(function (i) {
+      h += '<div class="fech-conf-lin"><span class="fech-conf-ok">✓</span>' + esc(i) + '</div>';
+    });
+    h += '</div>';
+  }
+
+  h += '<button class="btn btn-azul" id="feitoOk">Voltar às salas</button>';
+  app.innerHTML = h;
+  document.getElementById('feitoOk').onclick = function () { telaSalas(); };
+}
+
+function pintarFechado(r) {
+  telaFechado(r);
 }
