@@ -867,3 +867,5 @@ textarea{min-height:70px;resize:vertical;line-height:1.4}
   .saida-cod{font-size:38px;padding:12px 0}
   .saida-nome{font-size:19px}
 }
+.trocavel-rosto{cursor:pointer}
+.trocavel-rosto:active{opacity:.8}

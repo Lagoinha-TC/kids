@@ -186,7 +186,7 @@ function telaFamilia(idFamilia, codigo, primeiraVez) {
 
 /* O rosto é o centro do bloco de retirada. */
 function cartaoRosto(c) {
-  var h = '<div class="rosto-grande">';
+  var h = '<div class="rosto-grande trocavel-rosto" data-foto="' + esc(c.id) + '">';
   if (c.foto) {
     h += '<img src="data:image/jpeg;base64,' + esc(c.foto) + '" alt="">';
   } else {
@@ -220,22 +220,26 @@ function pintarFamilia(r, primeiraVez) {
       var classe = c.saida ? 'fora' : (c.presente ? 'dentro' : 'novo');
       h += '<div class="cartao ' + classe + '">';
 
-      h += '<div class="cartao-topo">';
-      h += '<div class="rosto-box trocavel" data-foto="' + esc(c.id) + '">';
-      if (c.foto) {
-        h += '<img class="rosto" src="data:image/jpeg;base64,' + esc(c.foto) + '" alt="">';
-      } else {
-        h += '<div class="rosto vazio-rosto"></div>';
-        h += '<div class="rosto-vazio-txt">foto</div>';
+      // Quando a criança está na sala (ou já saiu), o bloco de retirada
+      // mostra rosto, nome e sala — não repetir aqui em cima.
+      if (!c.presente && !c.saida) {
+        h += '<div class="cartao-topo">';
+        h += '<div class="rosto-box trocavel" data-foto="' + esc(c.id) + '">';
+        if (c.foto) {
+          h += '<img class="rosto" src="data:image/jpeg;base64,' + esc(c.foto) + '" alt="">';
+        } else {
+          h += '<div class="rosto vazio-rosto"></div>';
+          h += '<div class="rosto-vazio-txt">foto</div>';
+        }
+        h += '</div>';
+        h += '<div class="cartao-dados">';
+        h += '<div class="cartao-nome">' + esc(c.nome) + '</div>';
+        h += '<div class="sala-info">' + esc(c.sala) +
+             (c.idade !== null && c.idade !== undefined ? ' · ' + c.idade + ' anos' : '') + '</div>';
+        h += '<div class="foto-dica">' + (c.foto ? 'Toque na foto para trocar' : 'Toque no espaço para pôr a foto') + '</div>';
+        h += '</div>';
+        h += '</div>';
       }
-      h += '</div>';
-      h += '<div class="cartao-dados">';
-      h += '<div class="cartao-nome">' + esc(c.nome) + '</div>';
-      h += '<div class="sala-info">' + esc(c.sala) +
-           (c.idade !== null && c.idade !== undefined ? ' · ' + c.idade + ' anos' : '') + '</div>';
-      h += '<div class="foto-dica">' + (c.foto ? 'Toque na foto para trocar' : 'Toque no espaço para pôr a foto') + '</div>';
-      h += '</div>';
-      h += '</div>';
 
       if (c.necessidadeTexto) {
         h += '<div class="alerta-saude">⚠ ' + esc(c.necessidadeTexto) + '</div>';
