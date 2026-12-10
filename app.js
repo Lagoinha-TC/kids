@@ -1,7 +1,7 @@
 /* ==========================================================
    LAGOINHA KIDS — PAIS E RESPONSÁVEIS
    ----------------------------------------------------------
-   Lagoinha Três Corações · Ministério Kids
+   Lagoinha Três Corações · Lagoinha Kids
 
    Tela 1: dois caminhos (já sou cadastrado · sou visitante)
    Tela 2: cadastro em etapas (responsive · visitante)
