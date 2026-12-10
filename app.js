@@ -488,8 +488,8 @@ function telaCrianca(idCrianca) {
       'Qual alergia?', c.qualAlergia);
     h += blocoSimNao('rest', 'Possui restrição alimentar?', c.restricao,
       'Qual restrição?', c.qualRestricao);
-    h += blocoSimNao('nec', 'Alguma necessidade específica?', c.necessidade,
-      'Descreva', c.qualNecessidade);
+    h += blocoNecessidade('ed', { necessidade: c.necessidade,
+        categoria: c.categoria, qualNecessidade: c.qualNecessidade });
 
     h += '<label for="orient">Orientação para os professores <span class="opc">opcional</span></label>';
     h += '<textarea id="orient" rows="2" placeholder="Ex.: gosta de ficar perto da professora">' +
@@ -519,8 +519,15 @@ function telaCrianca(idCrianca) {
         qualAlergia: valorDetalhe('aler'),
         restricao: valorSimNao('rest'),
         qualRestricao: valorDetalhe('rest'),
-        necessidade: valorSimNao('nec'),
-        qualNecessidade: valorDetalhe('nec'),
+        necessidade: valorSimNao('need'),
+        categoria: (function () {
+          var b = document.querySelector('[data-sn="need"] .f-cat');
+          return b ? b.value : '';
+        })(),
+        qualNecessidade: (function () {
+          var b = document.querySelector('[data-sn="need"] .f-qualnec');
+          return b ? b.value.trim() : '';
+        })(),
         orientacao: document.getElementById('orient').value.trim(),
         imagem: img ? img.value : ''
       }).then(function () {
@@ -556,6 +563,54 @@ function blocoSimNao(prefixo, pergunta, valor, rotuloDetalhe, detalhe) {
   h += '</div>';
   return h;
 }
+/* Necessidade específica: Sim/Não -> tipo (lista) -> detalhe.
+ * Lista também alimenta a orientação que o voluntário vê no cartão.
+ */
+var TIPOS_NECESSIDADE = [
+  'Asma / bronquite',
+  'Alergia alimentar',
+  'Restrição alimentar (dieta)',
+  'Cardiopatia',
+  'Autismo (TEA)',
+  'TDAH',
+  'Deficiência física',
+  'Deficiência auditiva',
+  'Deficiência visual',
+  'Convulsão / epilepsia',
+  'Diabetes',
+  'Medicação de uso contínuo',
+  'Baixa imunidade',
+  'Outra'
+];
+
+function blocoNecessidade(i, c) {
+  var sim = String(c.necessidade || '').toLowerCase() === 'sim';
+  var h = '';
+  h += '<div class="sn" data-sn="ne' + i + '">';
+  h += '<div class="sn-pergunta">Alguma necessidade específica que a equipe precise saber?</div>';
+  h += '<div class="sn-opcoes">';
+  h += '<label class="opt"><input type="radio" name="ne' + i + '" value="Não"' +
+       (sim ? '' : ' checked') + '> Não</label>';
+  h += '<label class="opt"><input type="radio" name="ne' + i + '" value="Sim"' +
+       (sim ? ' checked' : '') + '> Sim</label>';
+  h += '</div>';
+  h += '<div class="sn-detalhe" style="display:' + (sim ? 'block' : 'none') + '">';
+  h += '<label class="sn-rot">Qual?</label>';
+  h += '<select class="sn-input f-cat">';
+  h += '<option value="">Escolha o tipo</option>';
+  TIPOS_NECESSIDADE.forEach(function (t) {
+    h += '<option value="' + esc(t) + '"' +
+         (c.categoria === t ? ' selected' : '') + '>' + esc(t) + '</option>';
+  });
+  h += '</select>';
+  h += '<label class="sn-rot">Detalhe para o professor <span class="opc">opcional</span></label>';
+  h += '<input class="sn-input f-qualnec" placeholder="Ex.: usa bombinha, evitar esforço" value="' +
+       esc(c.qualNecessidade || '') + '">';
+  h += '</div>';
+  h += '</div>';
+  return h;
+}
+
 function ligarSimNao() {
   document.querySelectorAll('[data-sn]').forEach(function (box) {
     var prefixo = box.getAttribute('data-sn');
@@ -598,7 +653,7 @@ function novaCrianca() {
     nome: '', nascimento: '',
     alergia: 'Não', qualAlergia: '',
     restricao: 'Não', qualRestricao: '',
-    necessidade: 'Não', qualNecessidade: '',
+    necessidade: 'Não', qualNecessidade: '', categoria: '',
     orientacao: '',
     imagem: '',
     foto: '',
@@ -657,7 +712,7 @@ function telaCadastro() {
       h += '<div class="idade-calc"></div>';
       h += blocoSimNao('al' + i, 'Possui alguma alergia?', c.alergia, 'Qual alergia?', c.qualAlergia);
       h += blocoSimNao('re' + i, 'Possui restrição alimentar?', c.restricao, 'Qual restrição?', c.qualRestricao);
-      h += blocoSimNao('ne' + i, 'Alguma necessidade específica que a equipe precise saber?', c.necessidade, 'Descreva', c.qualNecessidade);
+      h += blocoNecessidade(i, c);
       h += '<label>Orientação para os professores <span class="opc">opcional</span></label>';
       h += '<textarea class="f-orient" rows="2" placeholder="Ex.: tem medo do escuro">' + esc(c.orientacao) + '</textarea>';
       if (cad.criancas.length > 1) {
@@ -867,7 +922,13 @@ function avancar() {
       c.restricao = valorSimNao('re' + i);
       c.qualRestricao = valorDetalhe('re' + i);
       c.necessidade = valorSimNao('ne' + i);
-      c.qualNecessidade = valorDetalhe('ne' + i);
+      var boxNe = document.querySelector('[data-sn="ne' + i + '"]');
+      if (boxNe) {
+        var sel = boxNe.querySelector('.f-cat');
+        var det = boxNe.querySelector('.f-qualnec');
+        c.categoria = sel ? sel.value : '';
+        c.qualNecessidade = det ? det.value.trim() : '';
+      }
     });
     if (!salvarEtapa2()) return;
   }
@@ -904,6 +965,7 @@ function finalizarCadastro() {
       alergia: c.alergia, qualAlergia: c.qualAlergia,
       restricao: c.restricao, qualRestricao: c.qualRestricao,
       necessidade: c.necessidade, qualNecessidade: c.qualNecessidade,
+      categoria: c.categoria,
       orientacao: c.orientacao,
       imagem: c.imagem,
       autorizadosLista: JSON.stringify(c.autorizados || [])

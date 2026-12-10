@@ -650,6 +650,12 @@ function lerCriancas(ref) {
   var cNec = acharColuna(cab, ['necessidade especifica']);
   var cQualNec = acharColuna(cab, ['qual necessidade']);
   var cOrient = acharColuna(cab, ['orientacao aos professores', 'orientacao']);
+  // "Categoria" fica depois do Código; buscar pelo nome exato evita
+  // que o acharColuna pegue "Qual necessidade" ou outra parecida
+  var cCat = -1;
+  for (var ci = 0; ci < cab.length; ci++) {
+    if (normalizar(cab[ci]) === 'categoria') { cCat = ci; break; }
+  }
   var cAutor = acharColuna(cab, ['autorizados a buscar']);
   var cImagem = acharColuna(cab, ['uso de imagem', 'imagem']);
   var cAtivo = acharColuna(cab, ['ativo']);
@@ -670,7 +676,7 @@ function lerCriancas(ref) {
 
     var idade = nasc ? idadeEm(nasc, ref || new Date()) : null;
 
-    var textoNecessidade = cNecessidadeTexto(cQualAler, cQualRest, cQualNec, cLegado, l);
+    var textoNecessidade = cNecessidadeTexto(cQualAler, cQualRest, cQualNec, cLegado, l, cCat);
 
     out.push({
       linha: i + 1,
@@ -694,6 +700,7 @@ function lerCriancas(ref) {
       necessidade: cNec >= 0 ? String(l[cNec] || '').trim() : '',
       qualNecessidade: cQualNec >= 0 ? String(l[cQualNec] || '').trim() : '',
       orientacao: cOrient >= 0 ? String(l[cOrient] || '').trim() : '',
+      categoria: cCat >= 0 ? String(l[cCat] || '').trim() : '',
       necessidadeTexto: textoNecessidade,
       autorizados: cAutor >= 0 ? String(l[cAutor] || '').trim() : '',
       imagem: cImagem >= 0 ? String(l[cImagem] || '').trim() : '',
@@ -703,8 +710,15 @@ function lerCriancas(ref) {
   return out;
 }
 
-function cNecessidadeTexto(cQualAler, cQualRest, cQualNec, cLegado, l) {
+function cNecessidadeTexto(cQualAler, cQualRest, cQualNec, cLegado, l, cCat) {
   var partes = [];
+
+  // a categoria migrada vem primeiro e é o que o voluntário precisa ver
+  if (cCat !== undefined && cCat >= 0) {
+    var cat = String(l[cCat] || '').trim();
+    if (cat) partes.push(cat);
+  }
+
   function acrescenta(col) {
     if (col < 0) return;
     var v = String(l[col] || '').trim();
@@ -803,6 +817,7 @@ function gravarCrianca(aba, cab, dados) {
   poe(['restricao alimentar'], dados.restricao);
   poe(['qual restricao'], dados.qualRestricao);
   poe(['necessidade especifica'], dados.necessidade);
+  poe(['categoria'], dados.categoria || '');
   poe(['qual necessidade'], dados.qualNecessidade);
   poe(['orientacao aos professores', 'orientacao'], dados.orientacao);
   poe(['autorizados a buscar'], dados.autorizados || '');
@@ -897,6 +912,7 @@ function cadastrar(p) {
       restricao: String(f.restricao || '').trim(),
       qualRestricao: String(f.qualRestricao || '').trim(),
       necessidade: String(f.necessidade || '').trim(),
+      categoria: String(f.categoria || '').trim(),
       qualNecessidade: String(f.qualNecessidade || '').trim(),
       orientacao: String(f.orientacao || '').trim(),
       autorizados: String(f.autorizados || '').trim(),
@@ -1212,6 +1228,7 @@ function atualizarCrianca(p) {
   if (p.restricao !== undefined) poe(['restricao alimentar'], String(p.restricao));
   if (p.qualRestricao !== undefined) poe(['qual restricao'], String(p.qualRestricao));
   if (p.necessidade !== undefined) poe(['necessidade especifica'], String(p.necessidade));
+  if (p.categoria !== undefined) poe(['categoria'], String(p.categoria));
   if (p.qualNecessidade !== undefined) poe(['qual necessidade'], String(p.qualNecessidade));
   if (p.orientacao !== undefined) poe(['orientacao aos professores', 'orientacao'], String(p.orientacao));
   if (p.sexo !== undefined) poe(['sexo'], String(p.sexo));
