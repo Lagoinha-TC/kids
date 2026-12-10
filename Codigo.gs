@@ -281,7 +281,12 @@ function rotear(acao, p) {
  * Sem trava, dois check-ins ao mesmo tempo leem o mesmo "última linha"
  * e um sobrescreve o outro — foi o que perdeu 32 de 50 no teste de carga.
  */
+var _dentroDaTrava = false;
+
 function comTrava(fn, esperaMs) {
+  // Já estamos dentro da trava nesta execução (ex.: cadastrar -> salvarFoto):
+  // roda direto, sem pegar nem soltar a trava de novo.
+  if (_dentroDaTrava) return fn();
   var trava = LockService.getScriptLock();
   var conseguiu = false;
   try {
@@ -291,9 +296,13 @@ function comTrava(fn, esperaMs) {
     throw new Error('O sistema está recebendo muitos registros agora. ' +
       'Aguarde alguns segundos e tente de novo.');
   }
+  _dentroDaTrava = true;
   try {
-    return fn();
+    var r = fn();
+    SpreadsheetApp.flush();
+    return r;
   } finally {
+    _dentroDaTrava = false;
     try { trava.releaseLock(); } catch (e) {}
   }
 }
@@ -1019,7 +1028,13 @@ function gravarCrianca(aba, cab, dados) {
   aba.appendRow(linha);
 }
 
+// Trava: o ID (K0000 / F0000) é calculado lendo a planilha. Sem trava,
+// dois cadastros ao mesmo tempo recebiam o MESMO ID.
 function cadastrar(p) {
+  return comTrava(function () { return cadastrarSemTrava(p); });
+}
+
+function cadastrarSemTrava(p) {
   var filhos = [];
   try { filhos = JSON.parse(p.filhos || '[]'); } catch (e) {
     throw new Error('Não consegui ler os dados das crianças.');
@@ -1414,7 +1429,13 @@ function atualizarFamilia(p) {
   return { ok: true };
 }
 
+// Trava: o ID (K0000 / F0000) é calculado lendo a planilha. Sem trava,
+// dois cadastros ao mesmo tempo recebiam o MESMO ID.
 function adicionarCrianca(p) {
+  return comTrava(function () { return adicionarCriancaSemTrava(p); });
+}
+
+function adicionarCriancaSemTrava(p) {
   var familia = lerFamilias().filter(function (f) { return f.id === String(p.familia || ''); })[0];
   if (!familia) throw new Error('Família não encontrada.');
 
@@ -2561,7 +2582,13 @@ function lerAulas() {
   return out;
 }
 
+// Trava: o ID (K0000 / F0000) é calculado lendo a planilha. Sem trava,
+// dois cadastros ao mesmo tempo recebiam o MESMO ID.
 function gravarAula(p) {
+  return comTrava(function () { return gravarAulaSemTrava(p); });
+}
+
+function gravarAulaSemTrava(p) {
   var sala = String(p.sala || '').trim();
   if (!sala) throw new Error('Escolha a sala.');
 

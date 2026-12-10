@@ -773,6 +773,33 @@ checa('guardou a observação', depois.resposta.indexOf('Levou ao banheiro') >= 
 let deuErro = false;
 try { avisarEstouIndo({ id: r1.criados[1].id }); } catch (e) { deuErro = true; }
 checa('avisar sem chamado aberto é recusado', deuErro);
+console.log('\n19. Trava no cadastro (IDs não podem repetir)');
+{
+  // conta quantas vezes a trava é pedida e se está presa durante a gravação
+  let pedidos = 0, presa = false, gravouSemTrava = false;
+  const travaOriginal = global.LockService;
+  global.LockService = { getScriptLock: () => ({
+    tryLock: () => { pedidos++; presa = true; return true; },
+    releaseLock: () => { presa = false; },
+    waitLock: () => {}, hasLock: () => presa,
+  }) };
+  const appendOriginal = (typeof gravarCrianca === 'function') ? gravarCrianca : null;
+  gravarCrianca = function () { if (!presa) gravouSemTrava = true; return appendOriginal.apply(null, arguments); };
+  const rT1 = cadastrar({ responsavel: 'Trava Um', telefone: '35911110001', parentesco: 'Mãe', ciencia: 'Sim',
+    filhos: JSON.stringify([{ nome: 'Criança Trava Um', nascimento: '2019-05-05', alergia: 'Não',
+      restricao: 'Não', necessidade: 'Não', imagem: 'Sim' }]) });
+  const rT2 = cadastrar({ responsavel: 'Trava Dois', telefone: '35911110002', parentesco: 'Pai', ciencia: 'Sim',
+    filhos: JSON.stringify([{ nome: 'Criança Trava Dois', nascimento: '2018-06-06', alergia: 'Não',
+      restricao: 'Não', necessidade: 'Não', imagem: 'Sim' }]) });
+  gravarCrianca = appendOriginal;
+  global.LockService = travaOriginal;
+  checa('cadastro pede a trava', pedidos >= 2, pedidos + ' pedidos');
+  checa('criança é gravada com a trava presa', !gravouSemTrava, gravouSemTrava ? 'gravou sem trava' : 'ok');
+  checa('trava solta no fim', presa === false, String(presa));
+  checa('dois cadastros = dois IDs diferentes', rT1.criados[0].id !== rT2.criados[0].id,
+        rT1.criados[0].id + ' / ' + rT2.criados[0].id);
+}
+
 console.log('\n' + (falhas === 0 ? 'TODOS OS TESTES PASSARAM' : falhas + ' TESTE(S) FALHARAM'));
 process.exit(falhas === 0 ? 0 : 1);
 console.log('\n17. Hora vazia não vira "agora"');
