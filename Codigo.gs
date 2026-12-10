@@ -1110,9 +1110,18 @@ function dadosFamilia(p) {
       visitante: familia.visitante
     },
     criancas: filhos.map(function (c) {
+      var st = comStatusDoDia(c);          // presente, entrada, saída, código do dia
       return {
-        id: c.id, nome: c.nome, codigo: c.codigo, sala: c.sala, idade: c.idade,
+        id: c.id, nome: c.nome,
+        // o cartão mostra o código do dia; o fixo vai separado
+        codigo: st.codigo,
+        codigoFixo: c.codigo,
+        sala: c.sala, idade: c.idade,
         foto: fotos[c.id] || '',
+        presente: st.presente,
+        entrada: st.entrada,
+        saida: st.saida,
+        responsavel: String(familia.responsavel || ''),
         nascimento: c.nascimentoTxt, sexo: c.sexo,
         imagem: c.imagem,
         alergia: c.alergia, qualAlergia: c.qualAlergia,
@@ -1308,7 +1317,7 @@ function abrirCheckin(params) {
   poe(['id da crianca', 'id'], crianca.id);
   poe(['nome'], crianca.nome);
   poe(['sala'], sala);
-  poe(['codigo'], crianca.codigo);        // identidade permanente
+  poe(['codigo'], codigoDia);             // o cartão mostra este
   poe(['codigo do dia'], codigoDia);      // muda a cada check-in
   poe(['entrada'], agora);
   poe(['saida'], '');
@@ -1586,11 +1595,14 @@ function comStatusDoDia(crianca) {
   return {
     id: crianca.id,
     nome: crianca.nome,
-    codigo: crianca.codigo,
+    codigo: (meu && meu.codigoDia) ? meu.codigoDia : crianca.codigo,
+    codigoFixo: crianca.codigo,
     sala: crianca.sala,
     idade: crianca.idade,
+    responsavel: crianca.responsavel || '',   // nome do pai/mãe na tela
     necessidade: crianca.necessidadeTexto,
     imagem: crianca.imagem,
+    foto: !!lerFotoRapido(crianca.id),
     presente: !!meu,
     entrada: meu ? meu.entrada : '',
     saida: meu ? meu.saida : '',
