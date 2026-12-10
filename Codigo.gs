@@ -247,6 +247,27 @@ function rotear(acao, p) {
 /* ==========================================================
  * PLANILHA
  * ========================================================== */
+/* Trava de escrita: o Apps Script roda várias execuções em paralelo.
+ * Sem trava, dois check-ins ao mesmo tempo leem o mesmo "última linha"
+ * e um sobrescreve o outro — foi o que perdeu 32 de 50 no teste de carga.
+ */
+function comTrava(fn, esperaMs) {
+  var trava = LockService.getScriptLock();
+  var conseguiu = false;
+  try {
+    conseguiu = trava.tryLock(esperaMs || 30000);
+  } catch (e) { conseguiu = false; }
+  if (!conseguiu) {
+    throw new Error('O sistema está recebendo muitos registros agora. ' +
+      'Aguarde alguns segundos e tente de novo.');
+  }
+  try {
+    return fn();
+  } finally {
+    try { trava.releaseLock(); } catch (e) {}
+  }
+}
+
 function planilha() {
   // SEMPRE pelo ID. getActiveSpreadsheet() pode devolver a planilha
   // vinculada ao projeto (uma em branco) e o motor lê vazio em silêncio.
@@ -1422,12 +1443,11 @@ function abrirCheckin(params) {
   poe(['retirado por'], '');
   poe(['parentesco de quem retirou'], '');
 
-  aba.appendRow(linha);
-
-  // formata a hora nas colunas de horário
-  var linhaNova = aba.getLastRow();
-  var cEnt = acharColuna(cab, ['entrada']);
-  if (cEnt >= 0) aba.getRange(linhaNova, cEnt + 1).setNumberFormat('HH:mm');
+  // grava sob trava: uma execução por vez, sem perder linha
+  comTrava(function () {
+    var alvo = aba.getLastRow() + 1;
+    aba.getRange(alvo, 1, 1, linha.length).setValues([linha]);
+  });
 
   // marca a visita da família
   var familia = lerFamilias().filter(function (f) { return f.id === crianca.familia; })[0];
@@ -1525,9 +1545,11 @@ function fazerCheckout(p) {
     if (String(dados[i][cId] || '').trim() !== id) continue;
     if (dados[i][cSai] instanceof Date) continue;      // já saiu
 
-    var celula = aba.getRange(i + 1, cSai + 1);
-    celula.setValue(agora);
-    celula.setNumberFormat('HH:mm');
+    comTrava(function () {
+      var celula = aba.getRange(i + 1, cSai + 1);
+      celula.setValue(agora);
+      celula.setNumberFormat('HH:mm');
+    });
     if (cQuem >= 0) {
       aba.getRange(i + 1, cQuem + 1).setValue(String(p.quem || 'Responsável'));
     }
@@ -1581,16 +1603,21 @@ function salvarFoto(p) {
   var aba = garantirAba(ABA_FOTOS, CAB_FOTOS);
   var dadosAba = aba.getDataRange().getValues();
 
+  var achouLinha = -1;
   for (var i = 1; i < dadosAba.length; i++) {
-    if (String(dadosAba[i][0] || '').trim() === id) {
-      aba.getRange(i + 1, 2).setValue(base64);
-      aba.getRange(i + 1, 3).setValue(new Date());
-      return { ok: true, atualizada: true };
-    }
+    if (String(dadosAba[i][0] || '').trim() === id) { achouLinha = i + 1; break; }
   }
 
-  aba.appendRow([id, base64, new Date()]);
-  return { ok: true, criada: true };
+  comTrava(function () {
+    if (achouLinha > 0) {
+      aba.getRange(achouLinha, 2).setValue(base64);
+      aba.getRange(achouLinha, 3).setValue(new Date());
+    } else {
+      aba.getRange(aba.getLastRow() + 1, 1, 1, 3)
+         .setValues([[id, base64, new Date()]]);
+    }
+  });
+  return { ok: true, atualizada: achouLinha > 0, criada: achouLinha < 0 };
 }
 
 function lerFoto(p) {
