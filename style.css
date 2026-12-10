@@ -411,6 +411,128 @@ textarea{min-height:70px;resize:vertical;line-height:1.4}
   transform:scale(1.15);
 }
 
+
+/* ==========================================================
+   TELA INICIAL — dois caminhos
+   ========================================================== */
+.hero-sub{
+  color:var(--cinza);font-size:13.5px;max-width:360px;margin:0 auto 22px;
+  text-align:center;line-height:1.5;
+}
+.hero{text-align:center;padding:10px 0 4px}
+
+.caminho{
+  display:flex;align-items:flex-start;gap:14px;width:100%;
+  background:var(--papel);border:1px solid var(--linha);border-radius:var(--raio);
+  padding:17px 16px;margin-bottom:11px;cursor:pointer;
+  font-family:inherit;text-align:left;
+  transition:border-color .15s,background .15s,transform .1s;
+}
+.caminho:hover{background:#FBFAF9;border-color:var(--azul)}
+.caminho:active{transform:scale(.99)}
+
+.caminho-ico{
+  width:34px;height:34px;border-radius:10px;flex-shrink:0;
+  background:#EEF1FC;color:var(--azul);
+  display:flex;align-items:center;justify-content:center;
+  font-size:19px;font-weight:800;line-height:1;
+}
+.caminho-txt{display:flex;flex-direction:column;gap:3px;min-width:0}
+.caminho-tit{font-size:15px;font-weight:800;color:var(--texto);line-height:1.3}
+.caminho-sub{font-size:12.5px;color:var(--cinza);line-height:1.4}
+
+.rodape-inicio{
+  text-align:center;font-size:11px;color:var(--cinza);
+  margin-top:26px;letter-spacing:.02em;
+}
+
+/* ==========================================================
+   CABEÇA COM VOLTAR
+   ========================================================== */
+.cabeca-volta{
+  display:flex;align-items:center;gap:11px;margin-bottom:16px;
+}
+.btn-volta{
+  width:34px;height:34px;border-radius:10px;flex-shrink:0;
+  background:var(--papel);border:1px solid var(--linha);
+  font-size:20px;line-height:1;color:var(--texto);
+  cursor:pointer;font-family:inherit;padding:0;
+  display:flex;align-items:center;justify-content:center;
+  padding-bottom:3px;
+}
+.btn-volta:hover{background:#FBFAF9}
+.cabeca-tit{font-size:16px;font-weight:800}
+
+/* ==========================================================
+   SUGESTÕES DE NOME
+   ========================================================== */
+.sugestoes{margin-top:10px;display:flex;flex-direction:column;gap:7px}
+.sug{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  background:#FBFAF9;border:1px solid var(--linha);border-radius:11px;
+  padding:13px 14px;cursor:pointer;font-family:inherit;text-align:left;
+  transition:border-color .15s,background .15s;
+}
+.sug:hover{background:#EEF1FC;border-color:var(--azul)}
+.sug-nome{font-size:14.5px;font-weight:700;color:var(--texto);line-height:1.3}
+.sug-info{
+  font-size:11px;color:var(--cinza);flex-shrink:0;
+  text-align:right;font-weight:600;
+}
+.sug-vazio{
+  font-size:12.5px;color:var(--cinza);line-height:1.5;
+  background:#FBFAF9;border:1px dashed var(--linha);border-radius:11px;
+  padding:15px 14px;
+}
+.carregando-mini{font-size:12.5px;color:var(--cinza);padding:6px 0}
+
+/* ==========================================================
+   CONFIRMAR O WHATSAPP
+   ========================================================== */
+.conf-nome{
+  font-size:20px;font-weight:800;line-height:1.25;margin-bottom:6px;
+}
+.conf-sub{
+  font-size:13px;color:var(--cinza);line-height:1.5;margin-bottom:4px;
+}
+
+/* ==========================================================
+   TELA DO CÓDIGO
+   ========================================================== */
+.tela-codigo{
+  background:var(--papel);border:1px solid var(--linha);border-radius:18px;
+  padding:26px 20px;text-align:center;margin-top:6px;
+}
+.cod-kicker{
+  font-size:11px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;
+  color:#2A5C1E;margin-bottom:14px;
+}
+.cod-nome{font-size:19px;font-weight:800;line-height:1.25}
+.cod-sala{font-size:12.5px;color:var(--cinza);margin-top:3px}
+.cod-grande{
+  font-size:64px;font-weight:800;letter-spacing:.14em;
+  color:var(--azul);background:#EEF1FC;border-radius:14px;
+  padding:18px 0;margin:20px 0 12px;line-height:1;
+  font-variant-numeric:tabular-nums;
+}
+.cod-grande.apagado{color:var(--cinza-claro);background:#F4F3F0}
+.cod-legenda{font-size:12.5px;color:var(--cinza);line-height:1.5;margin-bottom:20px}
+.tela-codigo .btn{width:100%;padding:16px}
+.tela-codigo .voltar{margin-top:18px}
+
+/* opcional */
+.opc{
+  display:inline-block;background:#EFEDE9;color:var(--cinza);
+  font-size:9.5px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;
+  border-radius:99px;padding:2px 7px;margin-left:6px;vertical-align:middle;
+}
+
+@media(max-width:520px){
+  .cod-grande{font-size:52px;letter-spacing:.12em}
+  .caminho{padding:15px 14px;gap:12px}
+  .caminho-tit{font-size:14.5px}
+}
+
 /* ---------- celular ---------- */
 @media(max-width:640px){
   .topo{padding:9px 0}

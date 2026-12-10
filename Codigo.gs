@@ -111,6 +111,7 @@ function rotear(acao, p) {
     case 'aulaHoje': return lerAulaDeHoje(p);
     case 'equipe':   return lerEquipe();
     case 'buscar':   return buscarPorTelefone(p.telefone);
+    case 'nomes':    return buscarPorNome(p);
     case 'cadastrar': return cadastrar(p);
     case 'checkin':  return fazerCheckin(p);
     case 'checkout': return fazerCheckout(p);
@@ -584,6 +585,40 @@ function buscarPorTelefone(telefone) {
 }
 
 
+
+/* ==========================================================
+ * BUSCA POR NOME (o pai escolhe a criança na lista)
+ * Devolve só o necessário para ele reconhecer o filho:
+ * nome, sala e idade. Nada de telefone nem CPF de outra família.
+ * ========================================================== */
+function buscarPorNome(p) {
+  var q = normalizar(p.q || '');
+  if (q.length < 2) return { pessoas: [] };
+
+  var todas = lerCriancas().filter(function (c) { return c.ativo; });
+
+  var achadas = todas.filter(function (c) {
+    return normalizar(c.nome).indexOf(q) !== -1;
+  });
+
+  // se veio nome + sobrenome, tenta casar as duas palavras em qualquer ordem
+  if (!achadas.length && q.indexOf(' ') !== -1) {
+    var partes = q.split(' ').filter(function (x) { return x.length > 1; });
+    achadas = todas.filter(function (c) {
+      var n = normalizar(c.nome);
+      return partes.every(function (t) { return n.indexOf(t) !== -1; });
+    });
+  }
+
+  achadas.sort(function (a, b) { return a.nome < b.nome ? -1 : 1; });
+
+  return {
+    pessoas: achadas.slice(0, 15).map(function (c) {
+      return { id: c.id, nome: c.nome, sala: c.sala, idade: c.idade };
+    })
+  };
+}
+
 function cadastrar(p) {
   var filhos = [];
   try {
@@ -759,7 +794,8 @@ function fazerCheckin(p) {
   for (var j = 0; j < hoje.length; j++) {
     if (hoje[j].id === id) {
       return {
-        ok: true, jaEstava: true, codigo: hoje[j].codigo, sala: hoje[j].sala,
+        ok: true, jaEstava: true, id: crianca.id, codigo: hoje[j].codigo,
+        sala: hoje[j].sala, nome: crianca.nome,
         telefoneDia: hoje[j].telefoneDia || ''
       };
     }
@@ -798,7 +834,7 @@ function fazerCheckin(p) {
 
   atualizarPresencas();
 
-  return { ok: true, codigo: codigo, sala: crianca.sala, nome: crianca.nome };
+  return { ok: true, id: crianca.id, codigo: codigo, sala: crianca.sala, nome: crianca.nome };
 }
 
 

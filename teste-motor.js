@@ -278,5 +278,24 @@ checa('coluna "Voluntarios na aula" preenchida',
       linhasPr.some(function (l) { return String(l[11] || '').indexOf('Evelyn') !== -1; }),
       String(linhasPr[0] && linhasPr[0][11]));
 
+
+console.log('\n19. Pai escolhe o nome na lista');
+let achou = buscarPorNome({ q: 'julia' });
+checa('acha sem acento', achou.pessoas.length === 1, String(achou.pessoas.length));
+checa('devolve sala e idade',
+      achou.pessoas[0].sala === 'Juniores' && achou.pessoas[0].idade === 7,
+      achou.pessoas[0].sala + ' / ' + achou.pessoas[0].idade);
+checa('NAO devolve telefone de outra familia',
+      achou.pessoas[0].telefone === undefined, String(achou.pessoas[0].telefone));
+
+achou = buscarPorNome({ q: 'maria ramalho' });
+checa('nome + sobrenome acha', achou.pessoas.length === 1, String(achou.pessoas.length));
+
+achou = buscarPorNome({ q: 'zzz' });
+checa('nome inexistente devolve vazio', achou.pessoas.length === 0);
+
+achou = buscarPorNome({ q: 'j' });
+checa('1 letra nao busca', achou.pessoas.length === 0);
+
 console.log('\n' + (falhas === 0 ? 'TODOS OS TESTES PASSARAM' : falhas + ' TESTE(S) FALHARAM'));
 process.exit(falhas === 0 ? 0 : 1);
