@@ -1566,3 +1566,18 @@ body.equipe:not(.inicio) main.wrap{padding-top:14px}
 .novo-aut{display:block}
 .novo-aut input{width:100%;margin-bottom:2px}
 .btn-mini-aut{width:100%;min-height:48px;margin-top:10px;font-size:15px}
+
+/* página do voluntário: cabeçalho da sala sem fundo amarelo */
+.sala-topo{
+  display:flex;align-items:center;gap:14px;background:#fff !important;color:var(--preto) !important;
+  border:1px solid var(--linha);border-top:7px solid var(--azul);padding:16px 18px;
+}
+.sala-topo .sala-ico,.sala-topo .sala-cor{flex:0 0 auto}
+.sala-nome-grande{font-size:24px;color:var(--preto)}
+.sala-sub{font-size:14px;color:#4A4A46;opacity:1}
+.sala-sub b{color:var(--preto)}
+/* avisos amarelos: texto mais forte */
+.fila-aviso,.enc-aviso,.culto-aviso{font-weight:700;color:#1D1D1B;background:#FFF8DB;border-color:#F0C419}
+
+.sala-topo{position:relative;overflow:hidden;border-top:1px solid var(--linha) !important;padding-top:24px}
+.sala-faixa{position:absolute;left:0;right:0;top:0;height:8px}

@@ -20,7 +20,7 @@ var dadosPessoas = [];
 var SALAS_PADRAO = [
   { nome: 'Kids',     cor: '#F6C600', idade: '3 a 6 anos' },
   { nome: 'Juniores', cor: '#F25940', idade: '7 a 9 anos' },
-  { nome: 'Link',     cor: '#3753D2', idade: '10 a 13 anos' }
+  { nome: 'Link',     cor: '#1FA971', idade: '10 a 13 anos' }
 ];
 
 var cultos = ['Culto Fé', 'Família Manhã', 'Família Noite', 'Outro'];
@@ -36,6 +36,15 @@ function escurecer(hex, f) {
       b = Math.round(parseInt(h.slice(4, 6), 16) * f);
   return '#' + [r, g, b].map(function (x) { return ('0' + x.toString(16)).slice(-2); }).join('');
 }
+/* cor da faixa da sala; a sala mista usa as 3 cores do Kids */
+function fundoDaSala(nome, cor) {
+  var n = String(nome || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  if (n.indexOf('kids') >= 0 && n.indexOf('junior') >= 0) {
+    return 'linear-gradient(90deg,#F6C600 0 33.3%,#F25940 33.3% 66.6%,#3753D2 66.6%)';
+  }
+  return cor || '#3753D2';
+}
+
 function iconeSala(nome, cor) {
   var n = String(nome || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
   var c = cor || '#3753D2', e = escurecer(c, 0.72);
@@ -50,10 +59,16 @@ function iconeSala(nome, cor) {
           '<path d="' + raio + '" fill="#fff" stroke="' + c + '" stroke-width="3.2" stroke-linejoin="round"/></g>';
   } else if (n.indexOf('kids') >= 0 && n.indexOf('junior') >= 0) {
     /* balão de ar quente: turma mista, viagem juntos */
-    svg = '<path d="M24 4C14.6 4 8 11 8 19.5c0 7 4.6 11.6 9.5 15.5h13C35.4 31.1 40 26.5 40 19.5 40 11 33.4 4 24 4Z" fill="' + c + '"/>' +
-          '<path d="M24 4c-4.8 0-7.8 7-7.8 15.5 0 6.6 1.6 11.6 3.6 15.5h8.4c2-3.9 3.6-8.9 3.6-15.5C31.8 11 28.8 4 24 4Z" fill="#fff" opacity=".35"/>' +
-          '<path d="M18 35l1.6 4.5M30 35l-1.6 4.5" stroke="' + e + '" stroke-width="2" stroke-linecap="round"/>' +
-          '<rect x="18.5" y="39" width="11" height="7" rx="2" fill="' + e + '"/>';
+    /* sala mista: as 3 cores do Kids (amarelo, vermelho e azul) */
+    var corpo = 'M24 4C14.6 4 8 11 8 19.5c0 7 4.6 11.6 9.5 15.5h13C35.4 31.1 40 26.5 40 19.5 40 11 33.4 4 24 4Z';
+    var gomo = 'M24 4c-4.8 0-7.8 7-7.8 15.5 0 6.6 1.6 11.6 3.6 15.5h8.4c2-3.9 3.6-8.9 3.6-15.5C31.8 11 28.8 4 24 4Z';
+    svg = '<path d="' + corpo + '" fill="#3753D2"/>' +
+          '<defs><clipPath id="kjEsq"><rect x="0" y="0" width="24" height="48"/></clipPath></defs>' +
+          '<path d="' + corpo + '" fill="#F6C600" clip-path="url(#kjEsq)"/>' +
+          '<path d="' + gomo + '" fill="#F25940"/>' +
+          '<path d="' + corpo + '" fill="none" stroke="#1D1D1B" stroke-opacity=".18" stroke-width="1.2"/>' +
+          '<path d="M18 35l1.6 4.5M30 35l-1.6 4.5" stroke="#5A4632" stroke-width="2" stroke-linecap="round"/>' +
+          '<rect x="18.5" y="39" width="11" height="7" rx="2" fill="#8A6A4A"/>';
   } else if (n.indexOf('junior') >= 0) {
     /* foguete */
     svg = '<path d="M24 3c7 5 10.5 12.5 10.5 21.5V33h-21v-8.5C13.5 15.5 17 8 24 3Z" fill="' + c + '"/>' +
@@ -413,10 +428,16 @@ function pintarSala(r) {
   var cor = (dadosSalas.filter(function (s) { return s.nome === salaAtual; })[0] || {}).cor || '#3753D2';
   var h = '';
 
-    h += '<div class="sala-topo" style="background:' + cor + ';color:' + corDoTexto(cor) + '">';
+    /* cabeçalho branco com o ícone da sala: a cor da sala fica só no
+     * detalhe (faixa e ícone), nunca atrás do texto — o amarelo do Kids
+     * não dá leitura boa com letra em cima. */
+    h += '<div class="sala-topo">';
+    h += '<div class="sala-faixa" style="background:' + fundoDaSala(salaAtual, cor) + '"></div>';
+    h += iconeSala(salaAtual, cor);
+    h += '<div class="sala-topo-txt">';
     h += '<div class="sala-nome-grande">' + esc(salaAtual) + '</div>';
-    h += '<div class="sala-sub">' + esc(r.data) + (r.culto ? ' · ' + esc(r.culto) : '') + '</div>';
-    h += '</div>';
+    h += '<div class="sala-sub">' + esc(r.data) + (r.culto ? ' · <b>' + esc(r.culto) + '</b>' : '') + '</div>';
+    h += '</div></div>';
 
     // ---- quem está na aula hoje ----
     h += '<div class="painel-form bloco-aula">';
