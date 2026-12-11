@@ -167,7 +167,7 @@ textarea{min-height:70px;resize:vertical;line-height:1.4}
 }
 
 .alerta-saude{
-  background:#FBE0D4;color:#A03F13;
+  background:#FDE5DF;color:#B42A12;
   border-radius:10px;padding:10px 12px;font-size:12.5px;font-weight:600;
   margin-top:10px;line-height:1.45;
 }
@@ -244,10 +244,10 @@ textarea{min-height:70px;resize:vertical;line-height:1.4}
 /* ---------- mensagens ---------- */
 .aviso{border-radius:10px;padding:13px 14px;margin-bottom:14px;font-size:13.5px;font-weight:600;line-height:1.45}
 .aviso.bom{background:#E3F1DF;color:#2A5C1E}
-.aviso.ruim{background:#FBE0D4;color:#A03F13}
+.aviso.ruim{background:#FDE5DF;color:#B42A12}
 
 .erro-box{
-  background:#FBE0D4;color:#A03F13;border-radius:var(--raio);
+  background:#FDE5DF;color:#B42A12;border-radius:var(--raio);
   padding:16px;font-size:13.5px;margin-bottom:16px;line-height:1.5;
 }
 
@@ -282,7 +282,7 @@ textarea{min-height:70px;resize:vertical;line-height:1.4}
 
 /* ---------- WhatsApp obrigatório ---------- */
 .obrig{
-  display:inline-block;background:#FBE0D4;color:#A03F13;
+  display:inline-block;background:#FDE5DF;color:#B42A12;
   font-size:9.5px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;
   border-radius:99px;padding:2px 7px;margin-left:6px;vertical-align:middle;
 }
@@ -332,7 +332,7 @@ textarea{min-height:70px;resize:vertical;line-height:1.4}
   border-radius:8px;padding:6px 10px;margin-top:7px;font-weight:600;
 }
 .sem-tel{
-  font-size:12px;color:#A03F13;background:#FBE0D4;
+  font-size:12px;color:#B42A12;background:#FDE5DF;
   border-radius:9px;padding:9px 12px;margin-top:12px;font-weight:600;
 }
 
@@ -646,7 +646,7 @@ textarea{min-height:70px;resize:vertical;line-height:1.4}
   font-size:15px;line-height:1;font-family:inherit;flex-shrink:0;
   display:flex;align-items:center;justify-content:center;
 }
-.aut-x:hover{background:#FBE0D4;color:#A03F13}
+.aut-x:hover{background:#FDE5DF;color:#B42A12}
 .novo-aut{display:flex;flex-direction:column;gap:7px}
 .btn-mini-aut{
   background:var(--azul);color:#fff;border:0;border-radius:9px;
@@ -1014,7 +1014,7 @@ textarea{min-height:70px;resize:vertical;line-height:1.4}
   color:var(--cinza);margin-bottom:2px;
 }
 .foto-obrig .obrig{
-  background:#FDE4DA;color:#A03F13;font-size:8.5px;padding:2px 6px;
+  background:#FDE5DF;color:#B42A12;font-size:8.5px;padding:2px 6px;
   border-radius:99px;margin-left:5px;letter-spacing:.05em;
 }
 
@@ -1491,3 +1491,66 @@ body.equipe:not(.inicio) main.wrap{padding-top:14px}
 
 .aviso{transition:opacity .4s,transform .4s}
 .aviso.sumindo{opacity:0;transform:translateY(-6px)}
+
+
+/* ==========================================================
+   AJUSTES PARA OS PAIS (dez/2026): mais claro para quem tem
+   pouca intimidade com celular
+   ========================================================== */
+/* informação = amarelo do Kids; bloqueio/erro = vermelho do Kids */
+.culto-aviso,.fila-aviso,.enc-aviso{
+  background:#FFF6CC;border:1px solid #F6C600;border-left:5px solid #F6C600;color:#1D1D1B;
+}
+.culto-aviso{font-size:12.5px;font-weight:700}
+.pendente{background:#FDE5DF;border:1px solid #F25940;border-left:5px solid #F25940}
+.pendente-ico{background:#F25940}
+.pendente-txt{color:#B42A12;font-size:13.5px}
+.aviso.ruim{border-left:5px solid #F25940}
+.alerta-saude{border-left:5px solid #F25940}
+
+.rotulo-grande{font-size:16px !important;font-weight:800;color:var(--preto) !important;
+  text-transform:none !important;letter-spacing:0 !important;margin-bottom:8px}
+.campo-grande{font-size:20px !important;min-height:56px}
+.btn-grande{min-height:56px;font-size:17px !important}
+.campo-pin label,.painel-form label[for="pin"],.painel-form label[for="pin1"]{font-size:15px}
+.ola-pai{font-size:22px;font-weight:800;color:var(--preto);margin-bottom:2px}
+.ola-pai-tel{font-size:13px;color:var(--cinza);margin-bottom:14px}
+
+/* check-in: o principal da página */
+.bloco-checkin{
+  margin-top:14px;padding:16px 14px 18px;border:2px solid var(--azul);
+  border-radius:16px;background:#fff;box-shadow:0 4px 14px rgba(55,83,210,.12);
+}
+.checkin-tit{font-size:18px;text-transform:none;letter-spacing:0;color:var(--azul);margin-bottom:12px}
+.bloco-checkin .dia-hoje{display:none}
+.bloco-checkin .painel-form{box-shadow:none;border:0;padding:0;margin-bottom:6px;background:transparent}
+.btn-checkin{
+  display:block;width:100%;min-height:62px;border:0;border-radius:14px;
+  background:var(--azul);color:#fff;font-family:inherit;font-size:19px;font-weight:800;
+  box-shadow:0 6px 16px rgba(55,83,210,.35);cursor:pointer;margin-top:6px;
+}
+.btn-checkin:active{transform:translateY(1px);box-shadow:0 3px 8px rgba(55,83,210,.35)}
+.btn-checkin:disabled{opacity:.7}
+
+/* atualizar dados: lista discreta no fim */
+.bloco-ajustes{margin-top:22px;background:#fff;border:1px solid var(--linha);border-radius:14px;overflow:hidden}
+.ajustes-tit{font-size:13px;font-weight:800;color:var(--cinza);padding:12px 14px 6px}
+.ajuste-linha{
+  display:flex;justify-content:space-between;align-items:center;width:100%;
+  min-height:50px;padding:0 14px;border:0;border-top:1px solid var(--linha);
+  background:#fff;font-family:inherit;font-size:15px;font-weight:700;color:var(--preto);
+  text-align:left;cursor:pointer;
+}
+.ajuste-linha span{font-size:22px;color:var(--cinza)}
+.dica-topo{margin:0 0 12px}
+
+/* tela "check-in feito": instruções (não é botão) */
+.instrucoes{
+  background:#FFF6CC;border:1px solid #F6C600;border-radius:14px;
+  padding:16px 18px;margin:20px 0 16px;color:#1D1D1B;
+}
+.instrucoes-tit{font-size:17px;font-weight:800;margin-bottom:8px}
+.instrucoes ol{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px}
+.instrucoes li{font-size:15px;line-height:1.45}
+.voltar-leg{color:#4A4A46 !important;font-size:13px !important}
+.bloco-checkin label{font-size:14px;text-transform:none;letter-spacing:0;color:var(--preto);font-weight:800}

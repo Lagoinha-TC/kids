@@ -896,7 +896,7 @@ console.log('\n20. Acesso dos pais: WhatsApp + PIN');
     pin: '591738', filhos: JSON.stringify([{ nome: 'Lia Nova Costa', nascimento: '2019-03-03', alergia: 'Não',
       restricao: 'Não', necessidade: 'Não', imagem: 'Sim' }]) });
   checa('cadastro novo já sai logado', !!novo.token, novo.erro);
-  checa('cadastro novo sem PIN é recusado', /PIN/.test(rota('cadastrar', { responsavel: 'X', telefone: '35966660000',
+  checa('cadastro novo sem PIN é recusado', /senha/.test(rota('cadastrar', { responsavel: 'X', telefone: '35966660000',
     filhos: JSON.stringify([{ nome: 'Y Z', nascimento: '2019-01-01' }]) }).erro || ''));
   const intruso = rota('cadastrar', { responsavel: 'Intruso', telefone: TEL, pin: '918273',
     filhos: JSON.stringify([{ nome: 'Criança Intrusa', nascimento: '2019-04-04', alergia: 'Não',

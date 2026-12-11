@@ -408,7 +408,7 @@ function familiaDoToken(token) {
 
 function exigirFamilia(p) {
   var fam = familiaDoToken(p && p.token);
-  if (!fam) throw erroCom('LOGIN', 'Entre de novo com o seu WhatsApp e o seu PIN.');
+  if (!fam) throw erroCom('LOGIN', 'Entre de novo com o seu WhatsApp e a sua senha.');
   return fam;
 }
 
@@ -494,7 +494,9 @@ function entrar(p) {
   if (tel.length < 10) throw new Error('Informe o WhatsApp com DDD.');
   var familia = acharFamiliaPorTelefone(tel);
   if (!familia) return { encontrou: false };
-  return { encontrou: true, temPin: !!familia.pin };
+  // só o primeiro nome, para a tela dizer "Olá, Maria!"
+  var primeiro = String(familia.responsavel || '').trim().split(/\s+/)[0] || '';
+  return { encontrou: true, temPin: !!familia.pin, nome: primeiro };
 }
 
 function loginFamilia(p) {
@@ -502,19 +504,19 @@ function loginFamilia(p) {
   if (tel.length < 10) throw new Error('Informe o WhatsApp com DDD.');
   var chave = chaveTentativa(tel);
   if (errosEm(chave) >= TENTATIVAS_PIN) {
-    throw new Error('PIN errado muitas vezes. Aguarde 15 minutos ou peça ajuda a um voluntário.');
+    throw new Error('Senha errada muitas vezes. Aguarde 15 minutos ou peça ajuda a um voluntário.');
   }
   var fam = acharFamiliaPorTelefone(tel);
-  if (!fam) { somarErro(chave); throw new Error('WhatsApp ou PIN não confere.'); }
+  if (!fam) { somarErro(chave); throw new Error('WhatsApp ou senha não confere.'); }
   if (!fam.pin) {
-    throw erroCom('SEM_PIN', 'Este cadastro ainda não tem PIN. Peça a um voluntário para liberar o primeiro acesso.');
+    throw erroCom('SEM_PIN', 'Este cadastro ainda não tem senha. Peça a um voluntário para liberar o primeiro acesso.');
   }
   if (!confereHashPin(fam.pin, String(p.pin || '').trim())) {
     var n = somarErro(chave);
     var resta = TENTATIVAS_PIN - n;
     throw new Error(resta > 0
-      ? 'PIN incorreto. ' + (resta === 1 ? 'Resta 1 tentativa.' : 'Restam ' + resta + ' tentativas.')
-      : 'PIN errado muitas vezes. Aguarde 15 minutos ou peça ajuda a um voluntário.');
+      ? 'Senha incorreta. ' + (resta === 1 ? 'Resta 1 tentativa.' : 'Restam ' + resta + ' tentativas.')
+      : 'Senha errada muitas vezes. Aguarde 15 minutos ou peça ajuda a um voluntário.');
   }
   zerarErros(chave);
   return { ok: true, token: gerarToken(fam), familia: fam.id, responsavel: fam.responsavel };
@@ -526,8 +528,8 @@ function loginFamilia(p) {
  * trocar PIN esquecido continua exigindo a senha da equipe. */
 function criarPrimeiroPin(p) {
   var pin = String(p.pin || '').trim();
-  if (!pinValido(pin)) throw new Error('O PIN precisa ter 6 números.');
-  if (pinFraco(pin)) throw new Error('Esse PIN é fácil demais. Escolha outro.');
+  if (!pinValido(pin)) throw new Error('A senha precisa ter 6 números.');
+  if (pinFraco(pin)) throw new Error('Essa senha é fácil demais (ex.: 123456 ou 111111). Escolha outra.');
   var fam = acharFamiliaPorTelefone(p.telefone);
   if (!fam) throw new Error('Não encontrei esse WhatsApp.');
   var resultado = comTrava(function () {
@@ -536,7 +538,7 @@ function criarPrimeiroPin(p) {
     gravarPinDaFamilia(fam, pin);
     return fam;
   });
-  if (!resultado) throw erroCom('JA_TEM_PIN', 'Este cadastro já tem PIN. Entre com ele ou use "Esqueci o meu PIN".');
+  if (!resultado) throw erroCom('JA_TEM_PIN', 'Este cadastro já tem senha. Entre com ela ou use "Esqueci a minha senha".');
   registrarAcesso(fam, 'Primeiro PIN criado pelo responsável');
   return { ok: true, token: gerarToken(fam), familia: fam.id, responsavel: fam.responsavel };
 }
@@ -545,8 +547,8 @@ function criarPrimeiroPin(p) {
 function definirPinComEquipe(p) {
   conferirSenhaEquipe(p.senhaEquipe);
   var pin = String(p.pin || '').trim();
-  if (!pinValido(pin)) throw new Error('O PIN precisa ter 6 números.');
-  if (pinFraco(pin)) throw new Error('Esse PIN é fácil demais. Escolha outro.');
+  if (!pinValido(pin)) throw new Error('A senha precisa ter 6 números.');
+  if (pinFraco(pin)) throw new Error('Essa senha é fácil demais (ex.: 123456 ou 111111). Escolha outra.');
   var fam = acharFamiliaPorTelefone(p.telefone);
   if (!fam) throw new Error('Não encontrei esse WhatsApp.');
   var tinha = !!fam.pin;
@@ -559,10 +561,10 @@ function definirPinComEquipe(p) {
 /* O próprio pai troca o PIN (precisa estar logado e saber o atual). */
 function trocarPin(p) {
   var fam = exigirFamilia(p);
-  if (!confereHashPin(fam.pin, String(p.pinAtual || '').trim())) throw new Error('O PIN atual não confere.');
+  if (!confereHashPin(fam.pin, String(p.pinAtual || '').trim())) throw new Error('A senha atual não confere.');
   var pin = String(p.pinNovo || '').trim();
-  if (!pinValido(pin)) throw new Error('O PIN precisa ter 6 números.');
-  if (pinFraco(pin)) throw new Error('Esse PIN é fácil demais. Escolha outro.');
+  if (!pinValido(pin)) throw new Error('A senha precisa ter 6 números.');
+  if (pinFraco(pin)) throw new Error('Essa senha é fácil demais (ex.: 123456 ou 111111). Escolha outra.');
   gravarPinDaFamilia(fam, pin);
   registrarAcesso(fam, 'PIN trocado pelo responsável');
   return { ok: true, token: gerarToken(fam) };
@@ -579,13 +581,13 @@ function cadastrarComAcesso(p) {
   if (existente && !equipe) {
     var logada = familiaDoToken(p.token);
     if (!logada || logada.id !== existente.id) {
-      throw erroCom('JA_TEM', 'Este WhatsApp já tem cadastro. Entre com o seu PIN para adicionar uma criança.');
+      throw erroCom('JA_TEM', 'Este WhatsApp já tem cadastro. Entre com a sua senha para adicionar uma criança.');
     }
   }
   var pin = String(p.pin || '').trim();
   if (!existente && !equipe) {
-    if (!pinValido(pin)) throw new Error('Crie um PIN de 6 números.');
-    if (pinFraco(pin)) throw new Error('Esse PIN é fácil demais. Escolha outro.');
+    if (!pinValido(pin)) throw new Error('Crie uma senha de 6 números.');
+    if (pinFraco(pin)) throw new Error('Essa senha é fácil demais (ex.: 123456 ou 111111). Escolha outra.');
   }
   delete p.pin;   // o PIN nunca vai para o cadastro em texto
   var r = cadastrar(p);
