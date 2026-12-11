@@ -36,6 +36,17 @@ function nomeCurto(nome) {
   return p[0] + ' ' + p[p.length - 1];
 }
 
+/* Na mesma lista, dois irmãos podem virar o mesmo "nome curto"
+ * (Maria Clara Souza e Maria Eduarda Souza -> Maria Souza).
+ * Nesse caso mostra também o segundo nome. */
+function nomeNaLista(nome, lista) {
+  var curto = nomeCurto(nome);
+  var iguais = (lista || []).filter(function (x) { return nomeCurto(x.nome) === curto; }).length;
+  if (iguais < 2) return curto;
+  var p = String(nome || '').trim().split(/\s+/);
+  return p.length > 2 ? p[0] + ' ' + p[1] + ' ' + p[p.length - 1] : String(nome || '').trim();
+}
+
 function esc(s) {
   return String(s == null ? '' : s)
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -480,7 +491,7 @@ function pintarFamilia(r, primeiraVez) {
         }
         h += '</div>';
         h += '<div class="cartao-dados">';
-        h += '<div class="cartao-nome">' + esc(nomeCurto(c.nome)) + '</div>';
+        h += '<div class="cartao-nome">' + esc(nomeNaLista(c.nome, r.criancas)) + '</div>';
         h += '<div class="sala-info">' + esc(c.sala) +
              (c.idade !== null && c.idade !== undefined ? ' · ' + c.idade + ' anos' : '') + '</div>';
         h += '<div class="foto-dica">' + (c.foto ? 'Toque na foto para trocar' : 'Toque no espaço para pôr a foto') + '</div>';
@@ -684,7 +695,7 @@ function telaCodigos(criancas, erros, jaEram) {
 
   criancas.forEach(function (c) {
     h += '<div class="tela-codigo">';
-    h += '<div class="cod-nome">' + esc(nomeCurto(c.nome)) + '</div>';
+    h += '<div class="cod-nome">' + esc(nomeNaLista(c.nome, criancas)) + '</div>';
     h += '<div class="cod-sala">' + esc(c.sala) + '</div>';
     h += '<div class="cod-rot">CÓDIGO</div>';
     h += '<div class="cod-grande">' + esc(c.codigo) + '</div>';
@@ -1091,6 +1102,7 @@ function telaCadastro() {
     setTimeout(function () {
       cad.criancas.forEach(function (c, i) {
         ligarFoto(i, function (dataUrl) {
+          salvarEtapa2(true);      // guarda o que já foi digitado
           c.foto = dataUrl;
           telaCadastro();
         });
@@ -1198,6 +1210,7 @@ function ligarEtapa() {
   document.querySelectorAll('[data-remover]').forEach(function (b) {
     b.onclick = function () {
       var i = parseInt(b.getAttribute('data-remover'), 10);
+      salvarEtapa2(true);
       cad.criancas.splice(i, 1);
       telaCadastro();
     };
@@ -1262,7 +1275,28 @@ function salvarEtapa1() {
   return true;
 }
 
+/* Lê os Sim/Não da etapa 2 para a memória (antes de redesenhar a tela,
+ * senão as respostas se perdem ao tirar a foto ou adicionar criança). */
+function lerSimNaoEtapa2() {
+  cad.criancas.forEach(function (c, i) {
+    if (!document.querySelector('[data-sn="al' + i + '"]')) return;
+    c.alergia = valorSimNao('al' + i);
+    c.qualAlergia = valorDetalhe('al' + i);
+    c.restricao = valorSimNao('re' + i);
+    c.qualRestricao = valorDetalhe('re' + i);
+    c.necessidade = valorSimNao('ne' + i);
+    var boxNe = document.querySelector('[data-sn="ne' + i + '"]');
+    if (boxNe) {
+      var sel = boxNe.querySelector('.f-cat');
+      var det = boxNe.querySelector('.f-qualnec');
+      c.categoria = sel ? sel.value : '';
+      c.qualNecessidade = det ? det.value.trim() : '';
+    }
+  });
+}
+
 function salvarEtapa2(silencioso) {
+  lerSimNaoEtapa2();
   var caixas = document.querySelectorAll('[data-filho]');
   var algum = false;
   caixas.forEach(function (box) {
@@ -1300,21 +1334,6 @@ function avancar() {
   if (cad.etapa === 1 && !salvarEtapa1()) return;
 
   if (cad.etapa === 2) {
-    // le os Sim/Não antes de validar
-    cad.criancas.forEach(function (c, i) {
-      c.alergia = valorSimNao('al' + i);
-      c.qualAlergia = valorDetalhe('al' + i);
-      c.restricao = valorSimNao('re' + i);
-      c.qualRestricao = valorDetalhe('re' + i);
-      c.necessidade = valorSimNao('ne' + i);
-      var boxNe = document.querySelector('[data-sn="ne' + i + '"]');
-      if (boxNe) {
-        var sel = boxNe.querySelector('.f-cat');
-        var det = boxNe.querySelector('.f-qualnec');
-        c.categoria = sel ? sel.value : '';
-        c.qualNecessidade = det ? det.value.trim() : '';
-      }
-    });
     if (!salvarEtapa2()) return;
   }
 

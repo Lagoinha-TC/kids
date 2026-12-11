@@ -934,6 +934,15 @@ function cultoDaFicha(ref) {
   return 'Fora do horário';
 }
 
+/* Check-in feito fora da janela de horário (evento especial, culto que
+ * começou mais cedo) fica marcado "Fora do horário". Ele precisa aparecer
+ * na lista da sala que o voluntário abrir naquele dia, qualquer que seja
+ * o culto. (Só na lista: o fechamento da aula continua por culto.) */
+function mesmoCulto(a, b) {
+  a = String(a || '').trim(); b = String(b || '').trim();
+  return a === b || a === 'Fora do horário' || b === 'Fora do horário';
+}
+
 function cultoSugerido() {
   return cultoDaFicha(new Date());
 }
@@ -2481,7 +2490,7 @@ function listaDaSala(p) {
 
   var daSala = hoje.filter(function (c) {
     if (aceitas.indexOf(c.sala) === -1) return false;
-    if (culto && c.culto && c.culto !== culto) return false;
+    if (culto && c.culto && !mesmoCulto(c.culto, culto)) return false;
     return true;
   });
 
@@ -2518,6 +2527,8 @@ function listaDaSala(p) {
       telefoneDoDia: doDia,
       telefoneAtualizado: !!(doDia && doDia !== doCad),
       retiradoPor: c.retiradoPor || '',
+      conferidoEm: c.conferidoEm || '',
+      conferidoPor: c.conferidoPor || '',
       chamado: chamados[c.id] || null
     };
   });

@@ -199,6 +199,8 @@ textarea{min-height:70px;resize:vertical;line-height:1.4}
 .sala-btn:hover{background:#FBFAF9}
 .sala-btn:active{transform:scale(.985)}
 .sala-cor{width:32px;height:32px;border-radius:9px;display:block}
+.sala-ico{display:block;width:48px;height:48px}
+.sala-ico svg{display:block;overflow:visible}
 .sala-nome{font-size:15px;font-weight:800;color:var(--texto)}
 
 .sala-topo{border-radius:var(--raio);padding:18px 20px;color:#fff;margin-bottom:14px}

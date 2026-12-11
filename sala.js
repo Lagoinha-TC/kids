@@ -27,12 +27,68 @@ var cultos = ['Culto Fé', 'Família Manhã', 'Família Noite', 'Outro'];
 var cultoSugerido = '';
 var cultoEscolhido = '';
 
+/* ---------- ícones das salas ---------- */
+function escurecer(hex, f) {
+  var h = String(hex || '').replace('#', '');
+  if (h.length !== 6) return hex;
+  var r = Math.round(parseInt(h.slice(0, 2), 16) * f),
+      g = Math.round(parseInt(h.slice(2, 4), 16) * f),
+      b = Math.round(parseInt(h.slice(4, 6), 16) * f);
+  return '#' + [r, g, b].map(function (x) { return ('0' + x.toString(16)).slice(-2); }).join('');
+}
+function iconeSala(nome, cor) {
+  var n = String(nome || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  var c = cor || '#3753D2', e = escurecer(c, 0.72);
+  var svg = '';
+  if (n.indexOf('link') >= 0) {
+    /* raio em perspectiva: lateral colorida atrás, frente branca com borda */
+    var raio = 'M27 3 L9 27 H21 L17 45 L39 18 H26 Z';
+    svg = '<g transform="skewY(-6) translate(0 3)">' +
+          [1, 2, 3, 4].map(function (k) {
+            return '<path d="' + raio + '" transform="translate(' + k + ' ' + (k * 0.75) + ')" fill="' + e + '" stroke="' + e + '" stroke-width="3" stroke-linejoin="round"/>';
+          }).join('') +
+          '<path d="' + raio + '" fill="#fff" stroke="' + c + '" stroke-width="3.2" stroke-linejoin="round"/></g>';
+  } else if (n.indexOf('kids') >= 0 && n.indexOf('junior') >= 0) {
+    /* balão de ar quente: turma mista, viagem juntos */
+    svg = '<path d="M24 4C14.6 4 8 11 8 19.5c0 7 4.6 11.6 9.5 15.5h13C35.4 31.1 40 26.5 40 19.5 40 11 33.4 4 24 4Z" fill="' + c + '"/>' +
+          '<path d="M24 4c-4.8 0-7.8 7-7.8 15.5 0 6.6 1.6 11.6 3.6 15.5h8.4c2-3.9 3.6-8.9 3.6-15.5C31.8 11 28.8 4 24 4Z" fill="#fff" opacity=".35"/>' +
+          '<path d="M18 35l1.6 4.5M30 35l-1.6 4.5" stroke="' + e + '" stroke-width="2" stroke-linecap="round"/>' +
+          '<rect x="18.5" y="39" width="11" height="7" rx="2" fill="' + e + '"/>';
+  } else if (n.indexOf('junior') >= 0) {
+    /* foguete */
+    svg = '<path d="M24 3c7 5 10.5 12.5 10.5 21.5V33h-21v-8.5C13.5 15.5 17 8 24 3Z" fill="' + c + '"/>' +
+          '<circle cx="24" cy="19" r="4.6" fill="#fff" stroke="' + e + '" stroke-width="2"/>' +
+          '<path d="M13.5 25 6 33.5V38l7.5-3.5ZM34.5 25 42 33.5V38l-7.5-3.5Z" fill="' + e + '"/>' +
+          '<path d="M18.5 33h11l-1.8 5.5h-7.4Z" fill="' + e + '"/>' +
+          '<path d="M21 40.5c0 2.5 1.4 4.5 3 6 1.6-1.5 3-3.5 3-6Z" fill="#F6C600"/>';
+  } else if (n.indexOf('kids') >= 0) {
+    /* estrela sorridente */
+    svg = '<path d="M24 3.5l6.2 12.6 13.9 2-10 9.8 2.4 13.8L24 35.2l-12.5 6.5 2.4-13.8-10-9.8 13.9-2Z" fill="' + c + '" stroke="' + e + '" stroke-width="2.4" stroke-linejoin="round"/>' +
+          '<circle cx="19.6" cy="22" r="1.9" fill="#1D1D1B"/><circle cx="28.4" cy="22" r="1.9" fill="#1D1D1B"/>' +
+          '<path d="M19.5 27.2c2.6 2.6 6.4 2.6 9 0" stroke="#1D1D1B" stroke-width="2" fill="none" stroke-linecap="round"/>';
+  } else {
+    return '<span class="sala-cor" style="background:' + c + '"></span>';
+  }
+  return '<span class="sala-ico" aria-hidden="true"><svg viewBox="0 0 48 48" width="48" height="48">' + svg + '</svg></span>';
+}
+
 /* Primeiro e último nome, igual à tela do pai. */
 function nomeCurto(nome) {
   var p = String(nome || '').trim().split(/\s+/).filter(function (x) { return x; });
   if (!p.length) return '';
   if (p.length === 1) return p[0];
   return p[0] + ' ' + p[p.length - 1];
+}
+
+/* Na mesma lista, dois irmãos podem virar o mesmo "nome curto"
+ * (Maria Clara Souza e Maria Eduarda Souza -> Maria Souza).
+ * Nesse caso mostra também o segundo nome. */
+function nomeNaLista(nome, lista) {
+  var curto = nomeCurto(nome);
+  var iguais = (lista || []).filter(function (x) { return nomeCurto(x.nome) === curto; }).length;
+  if (iguais < 2) return curto;
+  var p = String(nome || '').trim().split(/\s+/);
+  return p.length > 2 ? p[0] + ' ' + p[1] + ' ' + p[p.length - 1] : String(nome || '').trim();
 }
 
 function esc(s) {
@@ -248,7 +304,7 @@ function telaSalas() {
   h += '<div class="salas">';
   dadosSalas.forEach(function (s) {
     h += '<button class="sala-btn" data-sala="' + esc(s.nome) + '">' +
-         '<span class="sala-cor" style="background:' + s.cor + '"></span>' +
+         iconeSala(s.nome, s.cor) +
          '<span class="sala-nome">' + esc(s.nome) + '</span>' +
          '<span class="sala-idade">' + esc(s.idade || '') + '</span></button>';
   });
@@ -305,6 +361,20 @@ function telaSala() {
     .then(pintarSala)
     .catch(erroSala);
   ligarAtualizacao();
+}
+
+/* Recarrega a lista da sala sem a tela "Carregando…" e sem perder a
+ * posição da rolagem: o voluntário confere 30 crianças seguidas no
+ * celular e não pode voltar ao topo a cada toque. */
+function recarregarSala(msg) {
+  var y = window.scrollY || 0;
+  chamar('sala', { sala: salaAtual, culto: cultoEscolhido || cultoSugerido || '' })
+    .then(function (r) {
+      pintarSala(r);
+      window.scrollTo(0, y);
+      if (msg) aviso(msg, false);
+    })
+    .catch(function (e) { aviso(e.message, true); });
 }
 
 function erroSala(e) {
@@ -372,7 +442,7 @@ function pintarSala(r) {
         } else {
           h += '<div class="ficha-foto ficha-sem">sem foto</div>';
         }
-        h += '<div class="ficha-nome">' + esc(nomeCurto(c.nome)) + '</div>';
+        h += '<div class="ficha-nome">' + esc(nomeNaLista(c.nome, r.criancas)) + '</div>';
         h += '<div class="ficha-sala">' + esc(c.sala) +
              (c.idade !== null && c.idade !== undefined ? ' · ' + c.idade + ' ano' + (c.idade === 1 ? '' : 's') : '') +
              '</div>';
@@ -522,7 +592,7 @@ function pintarSala(r) {
         b.disabled = true;
         b.textContent = 'Confirmando…';
         chamar('confirmarPresenca', { id: id, quem: eu })
-          .then(function () { telaSala(); })
+          .then(function () { recarregarSala(); })
           .catch(function (e) { b.disabled = false; aviso(e.message, true); });
       };
     });
@@ -531,7 +601,7 @@ function pintarSala(r) {
       b.onclick = function () {
         if (!confirm('Desfazer a presença desta criança?')) return;
         chamar('desfazerPresenca', { id: b.getAttribute('data-desconf') })
-          .then(function () { telaSala(); })
+          .then(function () { recarregarSala(); })
           .catch(function (e) { aviso(e.message, true); });
       };
     });
@@ -555,8 +625,7 @@ function pintarSala(r) {
         b.textContent = 'Registrando…';
         chamar('saida', { id: id })
           .then(function (r) {
-            aviso('Saída registrada às ' + r.hora + '.', false);
-            telaSala();
+            recarregarSala('Saída registrada às ' + r.hora + '.');
           })
           .catch(function (e) {
             aviso(e.message, true);
@@ -703,7 +772,7 @@ function abrirMotivo(id, botao) {
             window.open('https://wa.me/55' + c.telefone + '?text=' +
               encodeURIComponent(mensagemChamado(c, motivo)), '_blank');
           }
-          telaSala();
+          recarregarSala();
         })
         .catch(function (e) {
           aviso(e.message, true);
@@ -747,8 +816,7 @@ function abrirFechamento(id, botao) {
     botao.textContent = 'Registrando…';
     chamar('fecharChamado', { id: id, observacao: junto || 'Atendido pela equipe' })
       .then(function (r) {
-        aviso('Atendido em ' + r.minutos + ' min. Registrado.', false);
-        telaSala();
+        recarregarSala('Atendido em ' + r.minutos + ' min. Registrado.');
       })
       .catch(function (e) {
         aviso(e.message, true);
@@ -962,7 +1030,7 @@ function buscarFila(termo) {
     filaAchados.forEach(function (c) {
       var pend = (c.falta && c.falta.length);
       h += '<div class="fila-card' + (pend ? ' pend' : '') + '" data-fila="' + esc(c.id) + '">';
-      h += '<div class="fila-nome">' + esc(nomeCurto(c.nome)) + '</div>';
+      h += '<div class="fila-nome">' + esc(nomeNaLista(c.nome, filaAchados)) + '</div>';
       h += '<div class="fila-sala">' + esc(c.sala) + (c.idade ? ' · ' + c.idade + ' ano' + (c.idade > 1 ? 's' : '') : '') + '</div>';
       if (pend) {
         h += '<div class="fila-falta">Falta a foto do rosto — toque para tirar agora</div>';
