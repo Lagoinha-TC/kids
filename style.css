@@ -257,11 +257,12 @@ textarea{min-height:70px;resize:vertical;line-height:1.4}
 /* ---------- volta ---------- */
 .voltar{
   display:flex;align-items:center;justify-content:center;
-  margin-top:20px;padding:13px 18px;
-  background:var(--papel);border:1px solid var(--linha);border-radius:12px;
-  font-size:13.5px;font-weight:700;color:var(--cinza);text-decoration:none;
+  margin-top:20px;padding:14px 18px;min-height:48px;
+  background:var(--papel);border:2px solid var(--azul);border-radius:12px;
+  font-size:15px;font-weight:800;color:var(--azul);text-decoration:none;
 }
-.voltar:hover{color:var(--texto);background:#FBFAF9}
+.voltar:hover{background:#EEF1FC}
+.voltar:active{transform:scale(.985)}
 
 /* ---------- rodapé ---------- */
 .rodape{border-top:1px solid var(--linha);padding:15px 0;background:var(--papel);margin-top:30px}
@@ -1477,5 +1478,14 @@ textarea{min-height:70px;resize:vertical;line-height:1.4}
 .btn-verde:hover{background:#18733f}
 
 /* ---------- página da equipe (sala.html): um pouco diferente da dos pais ---------- */
-body.equipe{--fundo:#FFF9E3;background:var(--fundo)}
-body.equipe .topo{border-bottom:4px solid var(--amarelo)}
+body.equipe{--fundo:#EEF2FD;background:var(--fundo)}
+body.equipe:not(.inicio) .topo{display:none}
+.faixa-equipe{position:sticky;top:0;z-index:20;background:var(--vermelho);color:#fff;
+  font-weight:800;font-size:13px;line-height:1.2;letter-spacing:.08em;text-align:center;
+  display:flex;align-items:center;justify-content:center;gap:8px;padding:12px 10px;
+  box-shadow:0 2px 6px rgba(242,89,64,.25)}
+.faixa-equipe svg{flex:0 0 auto}
+body.equipe:not(.inicio) main.wrap{padding-top:14px}
+
+.aviso{transition:opacity .4s,transform .4s}
+.aviso.sumindo{opacity:0;transform:translateY(-6px)}

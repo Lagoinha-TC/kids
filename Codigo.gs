@@ -233,6 +233,7 @@ function rotear(acao, p) {
     /* acesso dos pais: WhatsApp + PIN */
     case 'entrar':     return entrar(p);
     case 'login':      return loginFamilia(p);
+    case 'primeiroPin': return criarPrimeiroPin(p);
     case 'definirPin': return definirPinComEquipe(p);
     case 'trocarPin':  return trocarPin(p);
 
@@ -519,8 +520,28 @@ function loginFamilia(p) {
   return { ok: true, token: gerarToken(fam), familia: fam.id, responsavel: fam.responsavel };
 }
 
-/* Primeiro acesso de família importada OU esqueci o PIN:
- * o voluntário digita a senha da equipe no celular do pai. */
+/* Primeiro acesso de família que ainda não tem PIN (ex.: as 45
+ * importadas): o próprio responsável cria, só com o WhatsApp.
+ * Decisão do Júlio (10/12/2026). Se a família JÁ tem PIN, recusa —
+ * trocar PIN esquecido continua exigindo a senha da equipe. */
+function criarPrimeiroPin(p) {
+  var pin = String(p.pin || '').trim();
+  if (!pinValido(pin)) throw new Error('O PIN precisa ter 6 números.');
+  if (pinFraco(pin)) throw new Error('Esse PIN é fácil demais. Escolha outro.');
+  var fam = acharFamiliaPorTelefone(p.telefone);
+  if (!fam) throw new Error('Não encontrei esse WhatsApp.');
+  var resultado = comTrava(function () {
+    var atual = acharFamiliaPorTelefone(p.telefone);   // relê dentro da trava
+    if (atual && atual.pin) return null;
+    gravarPinDaFamilia(fam, pin);
+    return fam;
+  });
+  if (!resultado) throw erroCom('JA_TEM_PIN', 'Este cadastro já tem PIN. Entre com ele ou use "Esqueci o meu PIN".');
+  registrarAcesso(fam, 'Primeiro PIN criado pelo responsável');
+  return { ok: true, token: gerarToken(fam), familia: fam.id, responsavel: fam.responsavel };
+}
+
+/* Esqueci o PIN: o voluntário digita a senha da equipe no celular do pai. */
 function definirPinComEquipe(p) {
   conferirSenhaEquipe(p.senhaEquipe);
   var pin = String(p.pin || '').trim();

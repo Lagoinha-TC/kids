@@ -122,7 +122,31 @@ function aviso(msg, erro) {
   if (!c) return;
   c.innerHTML = '<div class="aviso ' + (erro ? 'ruim' : 'bom') + '">' + esc(msg) + '</div>';
   c.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  clearTimeout(aviso.t);
+  if (!erro) {
+    var caixa = c.firstChild;
+    aviso.t = setTimeout(function () {
+      if (caixa && caixa.parentNode) {
+        caixa.classList.add('sumindo');
+        setTimeout(function () { if (caixa.parentNode) caixa.parentNode.removeChild(caixa); }, 400);
+      }
+    }, 5000);
+  }
 }
+/* máscara de WhatsApp: vai formatando enquanto a pessoa digita */
+function mascaraTel(t) {
+  var d = soDigitos(t).slice(0, 11);
+  if (d.length <= 2) return d.length ? '(' + d : '';
+  if (d.length <= 6) return '(' + d.slice(0, 2) + ') ' + d.slice(2);
+  if (d.length <= 10) return '(' + d.slice(0, 2) + ') ' + d.slice(2, 6) + '-' + d.slice(6);
+  return '(' + d.slice(0, 2) + ') ' + d.slice(2, 7) + '-' + d.slice(7);
+}
+document.addEventListener('input', function (ev) {
+  var el = ev.target;
+  if (!el || el.type !== 'tel' || el.oninput) return;
+  el.value = mascaraTel(el.value);
+});
+
 function hojeISO() {
   var d = new Date();
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
@@ -204,7 +228,7 @@ function telaEntrar(mensagem) {
 
   h += '<div class="painel-form">';
   h += '<label for="tel">Seu WhatsApp</label>';
-  h += '<input id="tel" type="tel" inputmode="tel" placeholder="(00) 00000-0000" autocomplete="tel" value="' +
+  h += '<input id="tel" type="tel" inputmode="numeric" placeholder="(00) 00000-0000" autocomplete="tel" value="' +
        esc(bonito(ler(CHAVE_TEL, ''))) + '">';
   h += '<div class="acoes-form"><button class="btn btn-azul" id="btnIr">Continuar</button></div>';
   h += '</div>';
@@ -270,8 +294,8 @@ function telaPin(tel) {
   };
 }
 
-/* Primeiro acesso (cadastro antigo, sem PIN) ou "esqueci o PIN".
- * Um voluntário do Kids digita a senha da equipe neste celular. */
+/* Primeiro acesso (cadastro antigo, sem PIN): o próprio pai cria o PIN.
+ * Esqueci o PIN: um voluntário do Kids digita a senha da equipe. */
 function telaLiberarPin(tel, esqueci) {
   var h = '';
   h += cabeca(esqueci ? 'Criar um PIN novo' : 'Primeiro acesso', function () { telaEntrar(); });
@@ -279,12 +303,14 @@ function telaLiberarPin(tel, esqueci) {
   h += '<div class="aviso-neutro">' +
        (esqueci
          ? 'Para criar um PIN novo, <b>chame um voluntário do Kids</b>. Ele digita a senha da equipe aqui.'
-         : 'Seu cadastro já existe, mas ainda não tem PIN. <b>Chame um voluntário do Kids</b> para liberar o primeiro acesso.') +
+         : 'Seu cadastro já existe. <b>Crie agora o seu PIN</b> de 6 números: é com ele que você vai entrar daqui pra frente.') +
        '</div>';
   h += '<div class="painel-form">';
   h += '<div class="pin-tel">' + esc(bonito(tel)) + '</div>';
-  h += '<label for="senhaEq">Senha da equipe <span class="campo-nota">(o voluntário digita)</span></label>';
-  h += '<input id="senhaEq" type="password" autocomplete="off" autocapitalize="characters">';
+  if (esqueci) {
+    h += '<label for="senhaEq">Senha da equipe <span class="campo-nota">(o voluntário digita)</span></label>';
+    h += '<input id="senhaEq" type="password" autocomplete="off" autocapitalize="characters">';
+  }
   h += campoPin('pin1', 'Crie o seu PIN de 6 números', 'new-password');
   h += campoPin('pin2', 'Repita o PIN', 'new-password');
   h += '<p class="dica">Não use datas de aniversário nem sequências como 123456.</p>';
@@ -293,21 +319,26 @@ function telaLiberarPin(tel, esqueci) {
 
   app.innerHTML = h;
   soSeisDigitos('pin1'); soSeisDigitos('pin2');
-  document.getElementById('senhaEq').focus();
+  document.getElementById(esqueci ? 'senhaEq' : 'pin1').focus();
   document.getElementById('btnLib').onclick = function () {
-    var senha = document.getElementById('senhaEq').value.trim();
+    var campoSenha = document.getElementById('senhaEq');
+    var senha = campoSenha ? campoSenha.value.trim() : '';
     var p1 = document.getElementById('pin1').value;
     var p2 = document.getElementById('pin2').value;
-    if (!senha) return aviso('O voluntário precisa digitar a senha da equipe.', true);
+    if (esqueci && !senha) return aviso('O voluntário precisa digitar a senha da equipe.', true);
     var prob = problemaDoPin(p1, p2);
     if (prob) return aviso(prob, true);
     var b = document.getElementById('btnLib');
     b.disabled = true; b.textContent = 'Salvando…';
-    chamar('definirPin', { telefone: tel, pin: p1, senhaEquipe: senha }).then(function (r) {
+    var pedido = esqueci
+      ? chamar('definirPin', { telefone: tel, pin: p1, senhaEquipe: senha })
+      : chamar('primeiroPin', { telefone: tel, pin: p1 });
+    pedido.then(function (r) {
       entrouNaConta(r, tel);
       telaFamilia(r.familia, '', true);
     }).catch(function (e) {
       b.disabled = false; b.textContent = 'Salvar PIN e entrar';
+      if (e.codigo === 'JA_TEM_PIN') { telaPin(tel); setTimeout(function () { aviso(e.message, true); }, 30); return; }
       aviso(e.message, true);
     });
   };
@@ -521,7 +552,7 @@ function pintarFamilia(r, primeiraVez) {
       h += blocoCulto();
       h += '<div class="painel-form">';
       h += '<label for="telDia">Seu WhatsApp de hoje <span class="obrig">obrigatório</span></label>';
-      h += '<input id="telDia" type="tel" inputmode="tel" placeholder="(00) 00000-0000" value="' +
+      h += '<input id="telDia" type="tel" inputmode="numeric" placeholder="(00) 00000-0000" value="' +
            esc(bonito(f.telefone)) + '">';
       h += '<p class="dica">Se acontecer algo com a criança, é neste número que vamos chamar você.</p>';
       h += '<div class="acoes-form"><button class="btn btn-azul" id="btnCheckin">Fazer check-in</button></div>';
@@ -714,7 +745,7 @@ function telaFamiliaEditar(idFamilia, msgOk) {
       h += '</div>';
       h += '<div class="novo-aut" data-nova="' + esc(c.id) + '">';
       h += '<input class="aut-nome" placeholder="Nome completo">';
-      h += '<input class="aut-tel" type="tel" inputmode="tel" placeholder="WhatsApp">';
+      h += '<input class="aut-tel" type="tel" inputmode="numeric" placeholder="WhatsApp">';
       h += '<input class="aut-par" placeholder="Parentesco">';
       h += '<button class="btn-mini-aut" data-addaut="' + esc(c.id) + '">+ Adicionar</button>';
       h += '</div>';
@@ -744,7 +775,7 @@ function telaFamiliaEditar(idFamilia, msgOk) {
         if (!nome) return aviso('Informe o nome de quem pode buscar.', true);
         chamar('salvarAutorizado', {
           familia: idFamilia, crianca: idC, nome: nome,
-          telefone: box.querySelector('.aut-tel').value,
+          telefone: soDigitos(box.querySelector('.aut-tel').value),
           parentesco: box.querySelector('.aut-par').value.trim()
         }).then(function () {
           aviso('Adicionado.', false);
@@ -1005,7 +1036,7 @@ function telaCadastro() {
     h += '<label for="resp">Nome completo <span class="campo-nota">(responsável)</span></label>';
     h += '<input id="resp" value="' + esc(cad.responsavel) + '" autocomplete="name">';
     h += '<label for="tel">Telefone / WhatsApp <span class="campo-nota">(responsável)</span></label>';
-    h += '<input id="tel" type="tel" inputmode="tel" value="' + esc(cad.telefone) +
+    h += '<input id="tel" type="tel" inputmode="numeric" value="' + esc(cad.telefone) +
          '" placeholder="(00) 00000-0000">';
     h += '<label for="par">Parentesco com a criança</label>';
     h += '<input id="par" value="' + esc(cad.parentesco) + '" placeholder="Mãe, pai, avó, tutor...">';
@@ -1088,7 +1119,7 @@ function telaCadastro() {
       h += '</div>';
       h += '<div class="novo-aut">';
       h += '<input class="a-nome" placeholder="Nome completo">';
-      h += '<input class="a-tel" type="tel" inputmode="tel" placeholder="WhatsApp">';
+      h += '<input class="a-tel" type="tel" inputmode="numeric" placeholder="WhatsApp">';
       h += '<input class="a-par" placeholder="Parentesco">';
       h += '<button class="btn-mini-aut" data-add="' + i + '">+ Adicionar</button>';
       h += '</div>';

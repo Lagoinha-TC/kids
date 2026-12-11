@@ -836,7 +836,16 @@ console.log('\n20. Acesso dos pais: WhatsApp + PIN');
   // família importada (sem PIN) não entra só com o número
   checa('login sem PIN cadastrado pede a equipe', rota('login', { telefone: TEL, pin: '123456' }).codigo === 'SEM_PIN');
 
-  // voluntário libera com a senha da equipe (minúscula e com espaço também vale)
+  // primeiro acesso: o próprio pai cria o PIN, sem a equipe
+  const prim = rota('primeiroPin', { telefone: TEL, pin: '111111' });
+  checa('primeiro PIN fraco é recusado', /fácil/.test(prim.erro || ''));
+  const prim2 = rota('primeiroPin', { telefone: TEL, pin: '264813' });
+  checa('pai cria o primeiro PIN sozinho', !!prim2.token, prim2.erro);
+  const prim3 = rota('primeiroPin', { telefone: TEL, pin: '975310' });
+  checa('com PIN já criado, não dá para criar outro sem a equipe', prim3.codigo === 'JA_TEM_PIN', prim3.erro);
+  checa('primeiro PIN registrado em Acessos', /Primeiro PIN criado pelo responsável/.test(JSON.stringify(store['Acessos'])));
+
+  // esqueci o PIN: voluntário libera com a senha da equipe (minúscula e com espaço também vale)
   checa('senha da equipe errada é recusada',
         rota('definirPin', { telefone: TEL, pin: '482915', senhaEquipe: 'errada' }).codigo === 'SENHA_EQUIPE');
   checa('PIN fraco é recusado',
@@ -917,7 +926,7 @@ console.log('\n20. Acesso dos pais: WhatsApp + PIN');
   // nada de PIN em texto em nenhuma aba
   const tudo = JSON.stringify(store);
   checa('nenhum PIN em texto em nenhuma aba',
-        ['482915', '730264', '591738'].every(x => tudo.indexOf(x) < 0));
+        ['482915', '730264', '591738', '264813'].every(x => tudo.indexOf(x) < 0));
 }
 
 console.log('\n' + (falhas === 0 ? 'TODOS OS TESTES PASSARAM' : falhas + ' TESTE(S) FALHARAM'));

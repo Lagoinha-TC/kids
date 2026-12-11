@@ -136,10 +136,35 @@ function aviso(msg, erro) {
   if (!c) return;
   c.innerHTML = '<div class="aviso ' + (erro ? 'ruim' : 'bom') + '">' + esc(msg) + '</div>';
   c.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  clearTimeout(aviso.t);
+  if (!erro) {
+    var caixa = c.firstChild;
+    aviso.t = setTimeout(function () {
+      if (caixa && caixa.parentNode) {
+        caixa.classList.add('sumindo');
+        setTimeout(function () { if (caixa.parentNode) caixa.parentNode.removeChild(caixa); }, 400);
+      }
+    }, 5000);
+  }
 }
+/* máscara de WhatsApp: vai formatando enquanto a pessoa digita */
+function mascaraTel(t) {
+  var d = soDigitos(t).slice(0, 11);
+  if (d.length <= 2) return d.length ? '(' + d : '';
+  if (d.length <= 6) return '(' + d.slice(0, 2) + ') ' + d.slice(2);
+  if (d.length <= 10) return '(' + d.slice(0, 2) + ') ' + d.slice(2, 6) + '-' + d.slice(6);
+  return '(' + d.slice(0, 2) + ') ' + d.slice(2, 7) + '-' + d.slice(7);
+}
+document.addEventListener('input', function (ev) {
+  var el = ev.target;
+  if (!el || el.type !== 'tel' || el.oninput) return;
+  el.value = mascaraTel(el.value);
+});
+
 
 /* ---------- 1. quem é você ---------- */
 function telaQuem() {
+  document.body.classList.add('inicio');
   app.innerHTML = '<div class="carregando">Carregando…</div>';
 
   chamar('equipe').then(function (r) {
@@ -167,6 +192,7 @@ function telaQuem() {
     document.querySelectorAll('[data-nome]').forEach(function (b) {
       b.onclick = function () {
         eu = b.getAttribute('data-nome');
+        document.body.classList.remove('inicio');
         guardar(CHAVE_EU, eu);
         telaSalas();
       };
@@ -288,12 +314,24 @@ function erroSala(e) {
   if (v) v.onclick = function (ev) { ev.preventDefault(); telaSalas(); };
 }
 
+/* Texto escuro em fundo claro (amarelo do Kids), branco em fundo escuro.
+ * Regra de contraste das diretrizes de acessibilidade (WCAG). */
+function corDoTexto(hex) {
+  var h = String(hex || '').replace('#', '');
+  if (h.length === 3) h = h.replace(/(.)/g, '$1$1');
+  if (!/^[0-9a-fA-F]{6}$/.test(h)) return '#fff';
+  var lin = function (v) { v = v / 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+  var L = 0.2126 * lin(parseInt(h.substr(0, 2), 16)) + 0.7152 * lin(parseInt(h.substr(2, 2), 16)) +
+          0.0722 * lin(parseInt(h.substr(4, 2), 16));
+  return L > 0.4 ? '#1D1D1B' : '#fff';
+}
+
 function pintarSala(r) {
   criancasDaSala = r.criancas || [];
   var cor = (dadosSalas.filter(function (s) { return s.nome === salaAtual; })[0] || {}).cor || '#3753D2';
   var h = '';
 
-    h += '<div class="sala-topo" style="background:' + cor + '">';
+    h += '<div class="sala-topo" style="background:' + cor + ';color:' + corDoTexto(cor) + '">';
     h += '<div class="sala-nome-grande">' + esc(salaAtual) + '</div>';
     h += '<div class="sala-sub">' + esc(r.data) + (r.culto ? ' · ' + esc(r.culto) : '') + '</div>';
     h += '</div>';
