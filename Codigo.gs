@@ -221,6 +221,8 @@ function doPost(e) {
 
 function rotear(acao, p) {
   p = p || {};
+  // campos internos (começam com _) nunca vêm de fora
+  Object.keys(p).forEach(function (k) { if (k.charAt(0) === '_') delete p[k]; });
   switch (acao) {
     /* base */
     case 'salas':     return { salas: listaDeSalas() };
@@ -285,7 +287,7 @@ function rotear(acao, p) {
     }
 
     /* foto: a família (token) ou a recepção (senha da equipe) */
-    case 'foto':    exigirFamiliaOuEquipe(p, p.id); return salvarFoto(p);
+    case 'foto':    delete p._criancaNova; exigirFamiliaOuEquipe(p, p.id); return salvarFoto(p);
     case 'lerFoto': {
       if (p.senhaEquipe) p.quem = exigirVoluntario(p).nome;
       var famFoto = exigirFamiliaOuEquipe(p, p.id);
@@ -604,7 +606,9 @@ function cadastrarComAcesso(p) {
   // primeira leitura de cada pedido; se ela fosse feita antes da trava, o
   // pedido não enxergaria as famílias gravadas por quem estava na fila.
   return comTrava(function () {
-    var existente = acharFamiliaPorTelefone(p.telefone);
+    var familias = lerFamilias();                 // UMA leitura, já dentro da trava
+    p._familias = familias;
+    var existente = acharFamiliaPorTelefone(p.telefone, familias);
     if (existente && !equipe) {
       var logada = familiaDoToken(p.token);
       if (!logada || logada.id !== existente.id) {
@@ -617,10 +621,14 @@ function cadastrarComAcesso(p) {
     }
     var r = cadastrarSemTrava(p);
     if (!existente && pinValido(pin) && !pinFraco(pin)) {
-      var fam = lerFamilias().filter(function (f) {
-        return f.id === r.familia && soDigitos(f.telefone) === soDigitos(p.telefone);
-      })[0];
+      // a família acabou de ser criada por este pedido: já sabemos a linha
+      var fam = r.familiaNova && r._linhaFamilia
+        ? { id: r.familia, linha: r._linhaFamilia, telefone: soDigitos(p.telefone), responsavel: r.responsavel }
+        : lerFamilias().filter(function (f) {
+            return f.id === r.familia && soDigitos(f.telefone) === soDigitos(p.telefone);
+          })[0];
       if (fam) { gravarPinDaFamilia(fam, pin); r.token = gerarToken(fam); }
+      delete r._linhaFamilia;
     } else if (existente && !equipe) {
       r.token = p.token;
     }
@@ -663,13 +671,14 @@ function comTrava(fn, esperaMs) {
   var trava = LockService.getScriptLock();
   var conseguiu = false;
   try {
-    conseguiu = trava.tryLock(esperaMs || 120000);
+    conseguiu = trava.tryLock(esperaMs || 240000);
   } catch (e) { conseguiu = false; }
   if (!conseguiu) {
-    throw new Error('O sistema está recebendo muitos registros agora. ' +
+    throw erroCom('FILA_CHEIA', 'O sistema está recebendo muitos registros agora. ' +
       'Aguarde alguns segundos e tente de novo.');
   }
   _dentroDaTrava = true;
+  _checkinsDaTrava = null;
   // Dentro da trava, lê a planilha de NOVO: o Google guarda as leituras feitas
   // antes (por este pedido) e elas podem não ter o que outro pedido acabou de gravar.
   _planilhaAberta = null;
@@ -1115,29 +1124,29 @@ function lerFamilias() {
   return out;
 }
 
-function acharFamiliaPorTelefone(tel) {
+function acharFamiliaPorTelefone(tel, lista) {
   var alvo = soDigitos(tel);
   if (alvo.length < 10) return null;
   alvo = alvo.slice(-11);
-  var todas = lerFamilias();
+  var todas = lista || lerFamilias();
   for (var i = 0; i < todas.length; i++) {
     if (todas[i].telefone.slice(-11) === alvo) return todas[i];
   }
   return null;
 }
 
-function proximoIdFamilia() {
+function proximoIdFamilia(lista) {
   var n = 1;
-  lerFamilias().forEach(function (f) {
+  (lista || lerFamilias()).forEach(function (f) {
     var x = parseInt(String(f.id || '').replace(/\D/g, ''), 10);
     if (!isNaN(x) && x >= n) n = x + 1;
   });
   return 'F' + pad(reservarNumero('ultimoIdFamilia', n), 4);
 }
 
-function criarFamilia(dados) {
+function criarFamilia(dados, lista) {
   var aba = garantirAba(ABA_FAMILIAS, CAB_FAMILIAS);
-  var id = proximoIdFamilia();
+  var id = proximoIdFamilia(lista);
   var linha = [];
   var cab = aba.getRange(1, 1, 1, aba.getLastColumn()).getValues()[0];
   for (var c = 0; c < cab.length; c++) linha.push('');
@@ -1160,6 +1169,7 @@ function criarFamilia(dados) {
   poe(['ativo'], 'Sim');
 
   aba.appendRow(linha);
+  criarFamilia.ultimaLinha = aba.getLastRow();   // a linha que acabou de ser gravada
   return id;
 }
 
@@ -1452,9 +1462,10 @@ function cadastrarSemTrava(p) {
   if (!resp) throw new Error('Informe o nome do responsável.');
 
   // não duplicar família
-  var familia = acharFamiliaPorTelefone(tel);
+  var familia = acharFamiliaPorTelefone(tel, p._familias);
   var idFamilia;
   var familiaNova = false;
+  var linhaFamilia = 0;
 
   if (!familia) {
     idFamilia = criarFamilia({
@@ -1465,8 +1476,9 @@ function cadastrarSemTrava(p) {
       ciencia: p.ciencia || '',
       lgpd: p.lgpd || 'Sim',
       visitante: p.visitante ? true : false
-    });
+    }, p._familias);
     familiaNova = true;
+    linhaFamilia = criarFamilia.ultimaLinha || 0;
   } else {
     idFamilia = familia.id;
     // atualiza o que veio e estava vazio
@@ -1480,8 +1492,9 @@ function cadastrarSemTrava(p) {
 
   var aba = garantirAba(ABA_CRIANCAS, CAB_CRIANCAS);
   var cab = aba.getRange(1, 1, 1, aba.getLastColumn()).getValues()[0];
-  var usados = codigosEmUso();
   var existentes = lerCriancas();
+  var usados = {};                       // os códigos saem da mesma leitura (uma a menos)
+  existentes.forEach(function (c) { if (c.codigo) usados[String(c.codigo).toUpperCase()] = true; });
   var proximo = 1;
   existentes.forEach(function (c) {
     var n = parseInt(String(c.id || '').replace(/\D/g, ''), 10);
@@ -1549,7 +1562,7 @@ function cadastrarSemTrava(p) {
     var fotoOk = false;
     var fotoErro = '';
     if (fotoDeste) {
-      try { salvarFoto({ id: id, foto: fotoDeste }); fotoOk = true; }
+      try { salvarFoto({ id: id, foto: fotoDeste, _criancaNova: true }); fotoOk = true; }
       catch (e) { fotoOk = false; fotoErro = String(e.message || e); }
     }
 
@@ -1562,6 +1575,7 @@ function cadastrarSemTrava(p) {
 
   return {
     ok: true,
+    _linhaFamilia: linhaFamilia,
     familia: idFamilia,
     familiaNova: familiaNova,
     responsavel: resp,
@@ -1940,7 +1954,7 @@ function abrirCheckin(params) {
   var id = String(params.id || '').trim();
   if (!id) throw new Error('Escolha a criança.');
 
-  var crianca = acharCrianca(id);
+  var crianca = params._crianca || acharCrianca(id);
   if (!crianca) throw new Error('Criança não encontrada.');
 
   var telDia = soDigitos(params.telefone);
@@ -2008,15 +2022,17 @@ function abrirCheckin(params) {
   // voluntário podem fazer ao mesmo tempo) e sorteia o código do dia com a
   // lista fresquinha — assim nunca sai linha dobrada nem código repetido.
   var jaFeito = comTrava(function () {
-    var agoraHoje = lerCheckinsDoDia(new Date());
+    // uma leitura da aba Checkins por vez na fila (irmãos usam a mesma)
+    var agoraHoje = checkinsDaTrava();
     for (var q = 0; q < agoraHoje.length; q++) {
       if (agoraHoje[q].id === id && String(agoraHoje[q].culto || '').trim() === cultoAgora) return agoraHoje[q];
     }
-    codigoDia = codigoDoDia(new Date());
+    codigoDia = codigoDoDiaLivre(agoraHoje);
     poe(['codigo'], codigoDia);
     poe(['codigo do dia'], codigoDia);
     planilha().getSheetByName(ABA_CHECKINS).appendRow(linha);
-    SpreadsheetApp.flush();
+    agoraHoje.push({ id: id, culto: cultoAgora, codigo: codigoDia, codigoDia: codigoDia,
+                     sala: sala, telefoneDia: telDia });
     return null;
   });
   if (jaFeito) {
@@ -2027,9 +2043,11 @@ function abrirCheckin(params) {
     };
   }
 
-  // marca a visita da família
-  var familia = lerFamilias().filter(function (f) { return f.id === crianca.familia; })[0];
-  if (familia) tocarVisita(familia);
+  // marca a visita da família (no lote, é feito uma vez só, depois da fila)
+  if (!params._semVisita) {
+    var familia = lerFamilias().filter(function (f) { return f.id === crianca.familia; })[0];
+    if (familia) tocarVisita(familia);
+  }
 
   return {
     ok: true, id: crianca.id, nome: crianca.nome,
@@ -2079,18 +2097,29 @@ function checkinVarias(p) {
   if (tel.length < 10) throw new Error('Informe o seu WhatsApp para fazer o check-in.');
 
   var fotos = mapaFotosSoIds();   // só precisa saber se tem foto
+  var cadastro = {};
+  lerCriancas().forEach(function (c) { cadastro[c.id] = c; });   // lida uma vez, fora da fila
   var out = [];
   var erros = [];
-  // os irmãos entram juntos, numa vez só da fila
+  // os irmãos entram juntos, numa vez só da fila — e dentro dela só o essencial
   comTrava(function () {
     ids.forEach(function (id) {
       try {
-        out.push(abrirCheckin({ id: id, telefone: tel, culto: p.culto, _fotos: fotos }));
+        out.push(abrirCheckin({ id: id, telefone: tel, culto: p.culto, _fotos: fotos,
+                                _crianca: cadastro[id], _semVisita: true }));
       } catch (e) {
         erros.push(e.message);
       }
     });
   });
+  // visita da família: depois da fila, uma vez só
+  try {
+    var c0 = cadastro[(out[0] || {}).id];
+    if (c0) {
+      var fam0 = lerFamilias().filter(function (f) { return f.id === c0.familia; })[0];
+      if (fam0) tocarVisita(fam0);
+    }
+  } catch (e) {}
 
   atualizarPresencasLogo();
 
@@ -2182,8 +2211,10 @@ function salvarFoto(p) {
   var id = String(p.id || '').trim();
   if (!id) throw new Error('Criança não identificada.');
 
-  var c = acharCrianca(id);
-  if (!c) throw new Error('Criança não encontrada.');
+  if (!p._criancaNova) {                 // no cadastro a criança acabou de ser criada
+    var c = acharCrianca(id);
+    if (!c) throw new Error('Criança não encontrada.');
+  }
 
   var dados = String(p.foto || '').trim();
   if (!dados) throw new Error('Nenhuma foto recebida.');
@@ -3713,4 +3744,28 @@ function reservarNumero(chave, minimo) {
   var n = Math.max(atual + 1, minimo || 1);
   pr.setProperty(chave, String(n));
   return n;
+}
+
+/* Check-ins de hoje lidos UMA vez por passagem na fila. Os que este
+ * pedido grava são acrescentados à lista (irmãos no mesmo pedido). */
+var _checkinsDaTrava = null;
+function checkinsDaTrava() {
+  if (!_dentroDaTrava) return lerCheckinsDoDia(new Date());
+  if (!_checkinsDaTrava) _checkinsDaTrava = lerCheckinsDoDia(new Date());
+  return _checkinsDaTrava;
+}
+function codigoDoDiaLivre(hoje) {
+  var usados = {};
+  (hoje || []).forEach(function (c) {
+    var k = String(c.codigoDia || c.codigo || '').trim().toUpperCase();
+    if (k) usados[k] = true;
+  });
+  for (var t = 0; t < 500; t++) {
+    var c = '';
+    for (var j = 0; j < 3; j++) {
+      c += ALFABETO_CODIGO.charAt(Math.floor(Math.random() * ALFABETO_CODIGO.length));
+    }
+    if (!usados[c]) return c;
+  }
+  throw new Error('Não consegui gerar o código do dia.');
 }

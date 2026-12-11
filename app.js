@@ -80,7 +80,19 @@ function erroDoMotor(o) {
   }
   return e;
 }
-function chamar(acao, dados) {
+/* Se a fila do sistema estiver cheia (muita gente ao mesmo tempo),
+   tenta de novo sozinho — check-in e cadastro não duplicam. */
+function chamar(acao, dados, _tentativa) {
+  return chamarUmaVez(acao, dados).catch(function (e) {
+    var n = _tentativa || 1;
+    if (e && e.codigo === 'FILA_CHEIA' && n < 3) {
+      return new Promise(function (ok) { setTimeout(ok, 1500 * n); })
+        .then(function () { return chamar(acao, dados, n + 1); });
+    }
+    throw e;
+  });
+}
+function chamarUmaVez(acao, dados) {
   dados = comToken(dados);
   var qs = 'api=' + encodeURIComponent(acao);
   if (dados) {
@@ -1607,7 +1619,17 @@ carregarCultos();   // não espera: a tela abre na hora
 function semInternet() {
   throw new Error('Não consegui falar com o sistema. Confira a internet do celular e toque de novo.');
 }
-function postar(acao, parametros) {
+function postar(acao, parametros, _tentativa) {
+  return postarUmaVez(acao, parametros).catch(function (e) {
+    var n = _tentativa || 1;
+    if (e && e.codigo === 'FILA_CHEIA' && n < 3) {
+      return new Promise(function (ok) { setTimeout(ok, 1500 * n); })
+        .then(function () { return postar(acao, parametros, n + 1); });
+    }
+    throw e;
+  });
+}
+function postarUmaVez(acao, parametros) {
   return fetch(API, {
     method: 'POST',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },

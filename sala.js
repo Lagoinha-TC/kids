@@ -150,7 +150,19 @@ function erroDoMotor(o) {
   }
   return e;
 }
-function chamar(acao, dados) {
+/* Se a fila do sistema estiver cheia (muita gente ao mesmo tempo),
+   tenta de novo sozinho — check-in e cadastro não duplicam. */
+function chamar(acao, dados, _tentativa) {
+  return chamarUmaVez(acao, dados).catch(function (e) {
+    var n = _tentativa || 1;
+    if (e && e.codigo === 'FILA_CHEIA' && n < 3) {
+      return new Promise(function (ok) { setTimeout(ok, 1500 * n); })
+        .then(function () { return chamar(acao, dados, n + 1); });
+    }
+    throw e;
+  });
+}
+function chamarUmaVez(acao, dados) {
   dados = comSenha(dados);
   var qs = 'api=' + encodeURIComponent(acao);
   if (dados) {
