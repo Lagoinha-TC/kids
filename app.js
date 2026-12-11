@@ -601,7 +601,7 @@ function pintarFamilia(r, primeiraVez) {
     document.querySelectorAll('[data-resolver]').forEach(function (b) {
       b.onclick = function () {
         escolherFoto(b.getAttribute('data-resolver'), function () {
-          telaFamilia(idFamilia, codigo, false);
+          telaFamilia(f.id, '', false);
         });
       };
     });
@@ -613,7 +613,7 @@ function pintarFamilia(r, primeiraVez) {
         b.textContent = 'Avisando…';
         chamar('estouIndo', { id: id, resposta: 'Estou indo' })
           .then(function (r) {
-            telaFamilia(idFamilia, codigo, false);
+            telaFamilia(f.id, '', false);
           })
           .catch(function (e) {
             aviso(e.message, true);

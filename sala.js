@@ -374,10 +374,18 @@ function recarregarSala(msg) {
       window.scrollTo(0, y);
       if (msg) aviso(msg, false);
     })
-    .catch(function (e) { aviso(e.message, true); });
+    .catch(function (e) {
+      if (e && e.codigo === 'SENHA_EQUIPE') return erroSala(e);
+      aviso(e.message, true);
+    });
 }
 
 function erroSala(e) {
+  if (e && e.codigo === 'SENHA_EQUIPE') {
+    telaSenhaEquipe(ler(CHAVE_SENHA, '') ? 'A senha da equipe mudou. Digite a nova.' : '',
+                    telaSala, 'Abrir a lista da sala');
+    return;
+  }
   app.innerHTML = '<div class="erro-box">' + esc(e.message) + '</div>' +
     '<a class="voltar" href="#" id="volta">← Voltar</a>';
   var v = document.getElementById('volta');
@@ -939,15 +947,22 @@ function telaFila() {
   telaFilaBusca();
 }
 
-function telaSenhaEquipe(msg) {
-  var h = cabecaFila();
+/* depois: para onde ir quando a senha estiver certa (padrão: recepção).
+ * botao: texto do botão. Usado também para abrir a lista da sala. */
+function telaSenhaEquipe(msg, depois, botao) {
+  botao = botao || 'Entrar na recepção';
+  var h = depois
+    ? '<div class="fila-cabeca"><button class="voltar-fila" id="voltaFila">←</button>' +
+      '<div><div class="ola-rotulo">' + esc(salaAtual || 'Sala') + '</div>' +
+      '<h1 class="ola">Senha da equipe</h1></div></div>'
+    : cabecaFila();
   h += '<div id="msg"></div>';
   h += '<div class="painel-form">';
   h += '<label for="senhaEq">Senha da equipe</label>';
   h += '<input id="senhaEq" type="password" autocomplete="off" autocapitalize="characters">';
   h += '<div class="fila-dica">É pedida uma vez neste celular.</div>';
   h += '</div>';
-  h += '<button class="btn btn-azul" id="senhaOk">Entrar na recepção</button>';
+  h += '<button class="btn btn-azul" id="senhaOk">' + esc(botao) + '</button>';
   app.innerHTML = h;
   if (msg) aviso(msg, true);
   document.getElementById('voltaFila').onclick = function () { telaSalas(); };
@@ -961,9 +976,9 @@ function telaSenhaEquipe(msg) {
     b.disabled = true; b.textContent = 'Conferindo…';
     chamar('senhaEquipe', { senhaEquipe: v }).then(function () {
       guardar(CHAVE_SENHA, v);
-      telaFilaBusca();
+      if (depois) depois(); else telaFilaBusca();
     }).catch(function (e) {
-      b.disabled = false; b.textContent = 'Entrar na recepção';
+      b.disabled = false; b.textContent = botao;
       aviso(e.message, true);
     });
   };

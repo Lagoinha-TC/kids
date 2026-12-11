@@ -294,7 +294,7 @@ function rotear(acao, p) {
     case 'presencas':   conferirSenhaEquipe(p.senhaEquipe); return atualizarPresencas();
 
     /* voluntário */
-    case 'sala':       return listaDaSala(p);
+    case 'sala':       conferirSenhaEquipe(p.senhaEquipe); return listaDaSala(p);
     case 'observacao': return gravarObservacao(p);
     case 'historico':  return lerHistorico(p);
     case 'chamar':     return chamarResponsavel(p);
@@ -1720,6 +1720,8 @@ function dadosFamilia(p) {
         codigoFixo: c.codigo,
         sala: c.sala, idade: c.idade,
         foto: fotos[c.id] || '',
+        // o que falta para o check-in (foto do rosto): a tela pede na hora
+        falta: (st.presente || st.saida) ? [] : pendenciasDoCadastro(c, fotos),
         presente: st.presente,
         entrada: st.entrada,
         saida: st.saida,
