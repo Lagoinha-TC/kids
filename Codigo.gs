@@ -229,6 +229,11 @@ function rotear(acao, p) {
     case 'salas':     return { salas: listaDeSalas() };
     case 'cultos':    return { cultos: cultosAtuais(), sugerido: cultoSugerido() };
     case 'equipe':    return lerEquipe();
+    case 'inicio': {
+      // abertura da página da equipe: tudo numa resposta só (antes eram 2 pedidos em fila)
+      var eqI = lerEquipe();
+      return { cultos: cultosAtuais(), sugerido: cultoSugerido(), salas: eqI.salas, pessoas: eqI.pessoas };
+    }
     case 'salvarAvatar': conferirSenhaEquipe(p.senhaEquipe); return comTrava(function () { return salvarAvatar(p); });
 
     /* acesso dos pais: WhatsApp + PIN */
@@ -520,7 +525,10 @@ function loginFamilia(p) {
       : 'Senha errada muitas vezes. Aguarde 15 minutos ou peça ajuda a um voluntário.');
   }
   zerarErros(chave);
-  return { ok: true, token: gerarToken(fam), familia: fam.id, responsavel: fam.responsavel };
+  // já devolve os dados da família: o celular não precisa pedir de novo (economiza ~2 s)
+  var dadosLogin = null;
+  try { dadosLogin = dadosFamilia({ id: fam.id }); } catch (e) { dadosLogin = null; }
+  return { ok: true, token: gerarToken(fam), familia: fam.id, responsavel: fam.responsavel, dados: dadosLogin };
 }
 
 /* Primeiro acesso de família que ainda não tem PIN (ex.: as 45
@@ -812,6 +820,9 @@ function turmaValida(i) {
  * aqui muda o site sem tocar em código.
  */
 function salasAtuais() {
+  return emCache('salas', 120, salasAtuaisDaPlanilha);
+}
+function salasAtuaisDaPlanilha() {
   var aba = planilha().getSheetByName(ABA_SALAS);
   if (!aba || aba.getLastRow() < 2) return SALAS;
 
@@ -864,6 +875,9 @@ function salasAtivas(salas) {
  * A data e a hora decidem qual é o sugerido.
  */
 function cultosAtuais() {
+  return emCache('cultos', 120, cultosAtuaisDaPlanilha);
+}
+function cultosAtuaisDaPlanilha() {
   var aba = planilha().getSheetByName(ABA_CULTOS);
   var padrao = ['Culto Fé', 'Família Manhã', 'Família Noite', 'Outro'];
   if (!aba || aba.getLastRow() < 2) return padrao;
@@ -2439,6 +2453,9 @@ function atualizarPresencas() {
  * VOLUNTÁRIOS
  * ========================================================== */
 function lerEquipe() {
+  return emCache('equipe', 120, lerEquipeDaPlanilha);
+}
+function lerEquipeDaPlanilha() {
   var aba = planilha().getSheetByName(ABA_EQUIPE);
   if (!aba || aba.getLastRow() < 2) return { pessoas: [], salas: listaDeSalas() };
 
@@ -2493,6 +2510,7 @@ function salvarAvatar(p) {
     if (normalizar(dados[i][cNome]) === alvo) {
       aba.getRange(i + 1, cAvatar + 1).setValue(cod);
       SpreadsheetApp.flush();
+      esquecerCache('equipe');
       return { ok: true, avatar: cod };
     }
   }
@@ -3375,4 +3393,28 @@ function observacaoSala(p) {
     SpreadsheetApp.flush();
   });
   return { ok: true };
+}
+
+
+/* ==========================================================
+   MEMÓRIA RÁPIDA (CacheService do Google, gratuito)
+   Salas, cultos e equipe mudam pouco: ficam guardados 2 minutos
+   para o motor não reler a planilha a cada pedido.
+   Se o Júlio editar a planilha à mão, aparece em até 2 minutos.
+   ========================================================== */
+var CACHE_VERSAO = 'v1_';
+function emCache(chave, segundos, fn) {
+  try {
+    var v = CacheService.getScriptCache().get(CACHE_VERSAO + chave);
+    if (v) return JSON.parse(v);
+  } catch (e) {}
+  var r = fn();
+  try {
+    var txt = JSON.stringify(r);
+    if (txt.length < 90000) CacheService.getScriptCache().put(CACHE_VERSAO + chave, txt, segundos);
+  } catch (e) {}
+  return r;
+}
+function esquecerCache(chave) {
+  try { CacheService.getScriptCache().remove(CACHE_VERSAO + chave); } catch (e) {}
 }

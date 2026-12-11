@@ -864,6 +864,7 @@ console.log('\n20. Acesso dos pais: WhatsApp + PIN');
 
   // login normal
   const lg = rota('login', { telefone: TEL, pin: '482915' });
+  checa('login já devolve os dados da família (sem pedir de novo)', !!(lg.dados && lg.dados.familia && Array.isArray(lg.dados.criancas)), JSON.stringify(lg).slice(0,120));
   checa('login com PIN certo devolve token', !!lg.token, lg.erro);
   const fam = rota('familia', { token: lg.token });
   checa('com token a família abre', fam.ok === true && fam.criancas.length >= 2, fam.erro || fam.criancas.length + ' crianças');
@@ -942,6 +943,15 @@ console.log('\n21. Avatar dos voluntários');
   const eq = rota('equipe', {});
   const ev = (eq.pessoas || []).filter(p => p.nome === 'Evelyn Ramalho')[0] || {};
   checa('lista da equipe devolve o avatar', ev.avatar === 'f2.p1.h3.c0.o1.b2.x0.g4.a7.e1.k0', ev.avatar);
+}
+
+console.log('\n22. Abertura rápida da página da equipe');
+{
+  const ini = rotear('inicio', {});
+  checa('inicio traz cultos, salas e pessoas numa resposta só',
+        Array.isArray(ini.cultos) && ini.cultos.length > 0 && Array.isArray(ini.salas) && Array.isArray(ini.pessoas) && ini.pessoas.length > 0,
+        Object.keys(ini).join(','));
+  checa('sem a memória do Google, continua funcionando (lê da planilha)', Array.isArray(cultosAtuais()));
 }
 
 console.log('\n' + (falhas === 0 ? 'TODOS OS TESTES PASSARAM' : falhas + ' TESTE(S) FALHARAM'));

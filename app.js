@@ -193,10 +193,14 @@ function salaDaIdade(i) {
   if (i <= 13) return 'Link';
   return 'Acima de 13 anos';
 }
+/* cultos: usa na hora o que ficou guardado no celular e atualiza por trás */
+var CHAVE_CULTOS = 'kids.cultos';
 function carregarCultos() {
   cultoSugerido = cultoLocal();
+  var g = ler(CHAVE_CULTOS, null);
+  if (g && g.cultos && g.cultos.length) cultos = g.cultos;
   return chamar('cultos').then(function (r) {
-    if (r.cultos && r.cultos.length) cultos = r.cultos;
+    if (r.cultos && r.cultos.length) { cultos = r.cultos; guardar(CHAVE_CULTOS, { cultos: r.cultos }); }
     if (r.sugerido) cultoSugerido = r.sugerido;
   }).catch(function () {});
 }
@@ -304,7 +308,9 @@ function telaPin(tel, nome) {
     b.disabled = true; b.textContent = 'Conferindo…';
     chamar('login', { telefone: tel, pin: pin }).then(function (r) {
       entrouNaConta(r, tel);
-      telaFamilia(r.familia, '', true);
+      // o motor novo já manda os dados da família junto (um pedido a menos)
+      if (r.dados && r.dados.familia && r.dados.criancas) pintarFamilia(r.dados, true);
+      else telaFamilia(r.familia, '', true);
     }).catch(function (e) {
       b.disabled = false; b.textContent = 'Entrar ›';
       campo.value = '';
@@ -1576,7 +1582,8 @@ var idFamiliaAtual = '';
    ========================================================== */
 window.addEventListener('hashchange', function () {});
 
-carregarCultos().then(function () {
+carregarCultos();   // não espera: a tela abre na hora
+(function () {
   // família já identificada neste celular? entra direto
   var fam = ler(CHAVE_FAM, '');
   var tk = ler(CHAVE_TOKEN, '');
@@ -1588,7 +1595,7 @@ carregarCultos().then(function () {
     if (fam && !tk) limpar();   // celular de antes do PIN: entra de novo
     telaInicio();
   }
-});
+})();
 
 /* ==========================================================
    FOTO DO ROSTO DA CRIANÇA

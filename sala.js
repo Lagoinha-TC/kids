@@ -240,13 +240,12 @@ document.addEventListener('input', function (ev) {
 /* ---------- 1. quem é você ---------- */
 function telaQuem() {
   document.body.classList.add('inicio');
-  app.innerHTML = '<div class="carregando">Carregando…</div>';
+  telaAtual = 'quem';
+  if (!dadosPessoas.length) app.innerHTML = '<div class="carregando">Carregando…</div>';
 
-  chamar('equipe').then(function (r) {
-    dadosSalas = (r.salas && r.salas.length) ? r.salas : SALAS_PADRAO;
-    dadosPessoas = r.pessoas || (r.equipe || []).map(function (x) {
-      return { nome: x.nome, salas: [], funcao: x.funcao || '' };
-    });
+  pegarInicio().then(function () {
+    if (telaAtual !== 'quem') return;
+    var r = { pessoas: dadosPessoas };
     var h = '';
 
     h += '<h1>Quem é você?</h1>';
@@ -363,6 +362,7 @@ function salvarMeuAvatar() {
 
 /* ---------- 2. escolher a sala ---------- */
 function telaSalas() {
+  telaAtual = 'salas';
   var h = '';
 
   var meuCod = meuAvatar();
@@ -433,8 +433,7 @@ function telaSalas() {
   if (conv) conv.onclick = function () { telaAvatar(); };
   // entrou direto (nome já guardado): busca a equipe para mostrar o avatar
   if (!dadosPessoas.length) {
-    chamar('equipe').then(function (r) {
-      dadosPessoas = r.pessoas || [];
+    pegarInicio().then(function () {
       var cod = meuAvatar();
       var b = document.getElementById('meuAvatar');
       if (b && cod) {
@@ -1037,22 +1036,66 @@ function ligarAtualizacao() {
 eu = ler(CHAVE_EU, null);
 salaAtual = ler(CHAVE_SALA, '');
 
+/* Abertura rápida:
+   1) mostra na hora o que ficou guardado neste celular (equipe, salas, cultos);
+   2) ao mesmo tempo pede tudo ao motor NUM pedido só ('inicio');
+   3) se algo mudou, redesenha a tela de nomes / de salas sem ninguém perceber. */
+var CHAVE_INICIO = 'kids.vol.inicio';
+var telaAtual = '';
+var _inicioPromessa = null;
+
+function aplicarInicio(r) {
+  if (!r) return;
+  if (r.cultos && r.cultos.length) cultos = r.cultos;
+  if (r.sugerido) cultoSugerido = r.sugerido;
+  if (r.salas && r.salas.length) dadosSalas = r.salas;
+  if (r.pessoas) dadosPessoas = r.pessoas;
+}
+function buscarInicio() {
+  return chamar('inicio').catch(function () {
+    // motor antigo: dois pedidos AO MESMO TEMPO (não um depois do outro)
+    return Promise.all([chamar('cultos'), chamar('equipe')]).then(function (v) {
+      return { cultos: v[0].cultos, sugerido: v[0].sugerido, salas: v[1].salas, pessoas: v[1].pessoas };
+    });
+  });
+}
+/* devolve logo se já tem dados; senão espera o motor */
+function pegarInicio() {
+  if (dadosPessoas.length) return Promise.resolve();
+  return _inicioPromessa || buscarInicio().then(aplicarInicio);
+}
+
 function abrir() {
   funcaoAtual = ler(CHAVE_FUNCAO, '') || '';
   cultoSugerido = cultoLocal();
-  chamar('cultos').then(function (c) {
-    if (c.cultos && c.cultos.length) cultos = c.cultos;
-    if (c.sugerido) cultoSugerido = c.sugerido;
-  }).catch(function () {}).then(function () {
-    if (!eu) { telaQuem(); return; }
-    chamar('equipe').then(function (r) {
-      dadosSalas = (r.salas && r.salas.length) ? r.salas : SALAS_PADRAO;
-      dadosPessoas = r.pessoas || (r.equipe || []).map(function (x) {
-        return { nome: x.nome, salas: [], funcao: x.funcao || '' };
-      });
-      if (salaAtual) telaSala(); else telaSalas();
-    }).catch(function () { telaQuem(); });
+  var guardado = ler(CHAVE_INICIO, null);
+  if (guardado) {
+    aplicarInicio(guardado);
+    if (!guardado.sugerido || guardado.dia !== new Date().toDateString()) cultoSugerido = cultoLocal();
+  }
+  var antes = JSON.stringify(guardado && { s: guardado.salas, p: guardado.pessoas, c: guardado.cultos });
+
+  _inicioPromessa = buscarInicio().then(function (r) {
+    r.dia = new Date().toDateString();
+    guardar(CHAVE_INICIO, r);
+    var mudou = JSON.stringify({ s: r.salas, p: r.pessoas, c: r.cultos }) !== antes;
+    aplicarInicio(r);
+    _inicioPromessa = null;
+    if (mudou) {
+      // só redesenha se a pessoa ainda estiver nessa tela (e não no meio de outra coisa)
+      if (telaAtual === 'quem' && document.querySelector('.lista-nomes')) telaQuem();
+      else if (telaAtual === 'salas' && document.querySelector('.cabeca-meu') && !document.getElementById('avGrande')) {
+        var y = window.scrollY || 0; telaSalas(); window.scrollTo(0, y);
+      }
+    }
+  }).catch(function (e) {
+    _inicioPromessa = null;
+    if (!dadosPessoas.length) throw e;
   });
+
+  if (!dadosSalas.length) dadosSalas = SALAS_PADRAO;
+  if (!eu) { telaQuem(); return; }
+  if (salaAtual) telaSala(); else telaSalas();
 }
 
 abrir();
