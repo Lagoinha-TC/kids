@@ -300,6 +300,7 @@ var avAtual = null;
 var avAba = 'cabelo';
 function telaAvatar() {
   if (!avAtual) avAtual = meuAvatar() ? avLer(meuAvatar()) : avSortear();
+  avAjustarModelo(avAtual, avAtual.m || 0);     // nada de barba no feminino nem brinco no masculino
   var h = '';
   h += '<div class="fila-cabeca"><button class="voltar-fila" id="avVolta">←</button>' +
        '<div><div class="ola-rotulo">' + esc(String(eu || '').split(' ')[0]) + '</div>' +
@@ -309,14 +310,19 @@ function telaAvatar() {
   h += '<div class="av-palco-txt"><b>Monte do seu jeito!</b><span>Toque nas opções abaixo.</span>' +
        '<button class="av-sortear" id="avSortear">🎲 Sortear um</button></div></div>';
 
+  h += '<div class="av-modelo">' + ['👩 Feminino', '👨 Masculino'].map(function (t, i) {
+    return '<button class="av-mod' + ((avAtual.m || 0) === i ? ' on' : '') + '" data-modelo="' + i + '">' + t + '</button>';
+  }).join('') + '</div>';
   h += '<div class="av-abas">' + AV_ABAS.map(function (a) {
     return '<button class="av-aba' + (avAba === a[0] ? ' on' : '') + '" data-aba="' + a[0] + '">' + a[1] + '</button>';
   }).join('') + '</div>';
 
   AV_PARTES.forEach(function (pt) {
     if (pt.aba !== avAba || !avMostrar(pt, avAtual)) return;
+    if (pt.gen && avOpcoesDe(pt, avAtual.m || 0).length <= 1) return;   // ex.: barba no feminino: some a seção
     h += '<div class="av-parte"><div class="av-parte-tit">' + esc(pt.tit) + '</div><div class="av-opcoes">';
     for (var i = 0; i < avQtd(pt); i++) {
+      if (!avPermitido(pt, i, avAtual.m || 0)) continue;   // só o que combina com o modelo
       var on = avAtual[pt.k] === i ? ' on' : '';
       if (pt.cores) {
         h += '<button class="av-cor' + on + '" data-k="' + pt.k + '" data-i="' + i + '" style="background:' + pt.cores[i] + '" aria-label="cor ' + (i + 1) + '"></button>';
@@ -338,7 +344,15 @@ function telaAvatar() {
   window.scrollTo(0, y);
 
   document.getElementById('avVolta').onclick = function () { avAtual = null; avAba = 'cabelo'; telaSalas(); };
-  document.getElementById('avSortear').onclick = function () { avAtual = avSortear(); telaAvatar(); };
+  document.getElementById('avSortear').onclick = function () { avAtual = avSortear(avAtual.m || 0); telaAvatar(); };
+  document.querySelectorAll('[data-modelo]').forEach(function (b) {
+    b.onclick = function () {
+      var m = parseInt(b.getAttribute('data-modelo'), 10);
+      if (m === (avAtual.m || 0)) return;
+      avAtual = avSortear(m);          // troca para um visual completo do outro modelo
+      telaAvatar();
+    };
+  });
   document.querySelectorAll('[data-aba]').forEach(function (b) {
     b.onclick = function () { avAba = b.getAttribute('data-aba'); telaAvatar(); window.scrollTo(0, 0); };
   });
@@ -495,10 +509,17 @@ function registrarMinhaPresencaNaAula() {
 
 function telaSala() {
   registrarMinhaPresencaNaAula();
-  app.innerHTML = '<div class="carregando">Carregando…</div>';
+  app.innerHTML = '<div class="carregando" id="carregandoSala">Carregando…</div>';
   chamar('sala', { sala: salaAtual, culto: cultoEscolhido || cultoSugerido || '' })
-    .then(pintarSala)
-    .catch(erroSala);
+    .then(function (r) {
+      // se a pessoa já foi para outra tela enquanto carregava, não puxa de volta
+      if (!document.getElementById('carregandoSala')) return;
+      pintarSala(r);
+    })
+    .catch(function (e) {
+      if (!document.getElementById('carregandoSala')) return;
+      erroSala(e);
+    });
   ligarAtualizacao();
 }
 
@@ -509,6 +530,7 @@ function recarregarSala(msg) {
   var y = window.scrollY || 0;
   chamar('sala', { sala: salaAtual, culto: cultoEscolhido || cultoSugerido || '' })
     .then(function (r) {
+      if (!document.querySelector('.sala-topo')) return;   // saiu da sala: não puxa de volta
       pintarSala(r);
       window.scrollTo(0, y);
       if (msg) aviso(msg, false);
@@ -1036,11 +1058,15 @@ function ligarAtualizacao() {
   relogioSala = setInterval(function () {
     if (document.hidden) return;
     if (!eu || !salaAtual) return;
+    // só atualiza se a pessoa ainda está NA LISTA DA SALA. Antes o relógio
+    // continuava rodando em outras telas (avatar, recepção...) e puxava a
+    // pessoa de volta para a sala no meio do que ela estava fazendo.
+    if (!document.querySelector('.sala-topo')) return;
     // só recarrega se não houver campo em edição
     var ativo = document.activeElement;
     if (ativo && (ativo.tagName === 'TEXTAREA' || ativo.tagName === 'INPUT')) return;
     chamar('sala', { sala: salaAtual, culto: cultoEscolhido || cultoSugerido || '' })
-      .then(function (r) { pintarSala(r); })
+      .then(function (r) { if (document.querySelector('.sala-topo')) pintarSala(r); })
       .catch(function () {});
   }, 45000);
 }
@@ -1664,12 +1690,16 @@ function telaAulaEncerrada(res) {
   h += '</div>';
 
   /* envio para a liderança: só mostramos o que realmente aconteceu */
-  var wpp = String(res.whatsappLideranca || '');
-  if (wpp) {
-    var link = 'https://wa.me/55' + wpp + '?text=' + encodeURIComponent(res.relatorio || '');
-    h += '<a class="btn btn-zap-lider" href="' + link + '" target="_blank" rel="noopener">' +
-         'Enviar o relatório para a liderança</a>';
-    h += '<div class="enc-leg">Abre o WhatsApp com a mensagem pronta — toque em enviar.</div>';
+  var lideres = (res.lideres && res.lideres.length) ? res.lideres
+    : (res.whatsappLideranca ? [{ nome: 'liderança', whatsapp: String(res.whatsappLideranca) }] : []);
+  if (lideres.length) {
+    lideres.forEach(function (l) {
+      var link = 'https://wa.me/55' + l.whatsapp + '?text=' + encodeURIComponent(res.relatorio || '');
+      h += '<a class="btn btn-zap-lider" href="' + link + '" target="_blank" rel="noopener">' +
+           'Enviar o relatório para ' + esc(l.nome) + '</a>';
+    });
+    h += '<div class="enc-leg">Abre o WhatsApp com a mensagem pronta — toque em enviar. ' +
+         (lideres.length > 1 ? 'Pode enviar para um ou para os dois.' : '') + '</div>';
   } else {
     h += '<div class="enc-aviso">O relatório ficou salvo na planilha, mas o WhatsApp da ' +
          'liderança ainda não está configurado. Avise a coordenação.</div>';

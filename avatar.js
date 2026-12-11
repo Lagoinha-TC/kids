@@ -16,9 +16,12 @@ var AV_ROUPA = ['#FF488E', '#FFAFB9', '#FF5C5C', '#9B7BEA', '#F6C600', '#FFFFB1'
 
 var AV_CHAPEUS = ['hijab', 'turban', 'hat', 'winterHat1', 'winterHat02', 'winterHat03', 'winterHat04'];
 
+/* gen: uma letra por opção — F = só feminino, M = só masculino, B = os dois */
 var AV_PARTES = [
+  { k: 'm', tit: 'Modelo', nomes: ['Feminino', 'Masculino'] },
   { k: 'h', tit: 'Cabelo', aba: 'cabelo', zoom: 'cabeca',
     ids: ['bigHair', 'longButNotTooLong', 'straight01', 'straight02', 'straightAndStrand', 'curvy', 'miaWallace', 'bob', 'bun', 'curly', 'frida', 'froBand', 'fro', 'dreads', 'frizzle', 'shaggy', 'shortCurly', 'shortWaved', 'dreads01', 'dreads02', 'shortFlat', 'shortRound', 'theCaesarAndSidePart', 'theCaesar', 'sides', 'shavedSides', 'shaggyMullet', '', 'hijab', 'turban', 'hat', 'winterHat1', 'winterHat02', 'winterHat03', 'winterHat04'],
+    gen: 'FFFFFFFFFFFFBBBBBMMMMMMMMMMMFBBBBBB',
     nomes: ['Volumoso', 'Longo', 'Liso longo', 'Liso repicado', 'Liso com mecha', 'Ondulado', 'Franja reta', 'Chanel', 'Coque', 'Cacheado', 'Trança com flores', 'Black com faixa', 'Black power', 'Dreads', 'Crespo curto', 'Repicado', 'Cacheado curto', 'Curto ondulado', 'Dreads curtinho', 'Dreads presos', 'Curto liso', 'Curto redondo', 'Social', 'Militar', 'Calvo', 'Raspado dos lados', 'Mullet', 'Careca', 'Véu', 'Turbante', 'Chapéu', 'Touca de lã', 'Touca com pompom', 'Touca de orelhas', 'Gorro de tricô'] },
   { k: 'c', tit: 'Cor do cabelo', aba: 'cabelo', cores: AV_CABELO_COR, so: function (o) { return !avTemChapeu(o) || o.x > 0; } },
   { k: 't', tit: 'Cor do véu / chapéu', aba: 'cabelo', cores: AV_VEU_COR, so: avTemChapeu },
@@ -29,30 +32,36 @@ var AV_PARTES = [
     nomes: ['Normal', 'Feliz', 'Piscadinha', 'Apaixonada', 'Olhando de lado', 'Desconfiada', 'Surpresa', 'Maluquinha', 'Revirando', 'Fechados', 'Tonta', 'Emocionada'] },
   { k: 's', tit: 'Sobrancelhas', aba: 'rosto', zoom: 'rosto',
     ids: ['defaultNatural', 'raisedExcitedNatural', 'flatNatural', 'upDownNatural', 'sadConcernedNatural', 'angryNatural', 'default', 'raisedExcited', 'unibrowNatural'],
+    gen: 'BBBBBBFFM',
     nomes: ['Natural', 'Animada', 'Reta', 'Uma levantada', 'Preocupada', 'Brava', 'Fininha', 'Fininha animada', 'Monocelha'] },
   { k: 'b', tit: 'Boca', aba: 'rosto', zoom: 'rosto',
     ids: ['smile', 'twinkle', 'default', 'tongue', 'eating', 'screamOpen', 'serious', 'concerned', 'disbelief', 'grimace', 'sad'],
     nomes: ['Sorriso', 'Sorrisinho', 'Tranquila', 'Língua de fora', 'Comendo', 'Gritando', 'Séria', 'Preocupada', 'Ué?', 'Dentes cerrados', 'Triste'] },
   { k: 'e', tit: 'Detalhe no rosto', aba: 'rosto', zoom: 'rosto',
-    nomes: ['Nada', 'Bochechas coradas', 'Sardas', 'Pintinha charmosa', 'Brilhinhos', 'Nariz de palhaço', 'Curativo', 'Bigodinho de gato'] },
+    gen: 'BFBFFBBB',
+    nomes: ['Nada', 'Bochechas coradas', 'Sardas', 'Pintinha charmosa', 'Brilhinhos', 'Nariz de palhaço', 'Curativo', 'Pintura de gatinho'] },
   { k: 'x', tit: 'Bigode e barba', aba: 'rosto', zoom: 'rosto',
     ids: ['', 'beardLight', 'beardMedium', 'beardMajestic', 'moustacheFancy', 'moustacheMagnum'],
+    gen: 'BMMMMM',
     nomes: ['Nada', 'Barba rala', 'Barba', 'Barbona', 'Bigode chique', 'Bigodão'] },
 
   { k: 'a', tit: 'Na cabeça', aba: 'enfeites', zoom: 'cabeca',
     velho: [0, 1, 2, 3, 4, 5, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23],
+    gen: 'BFFFFFBFFBBBBBBBBBBMBB',
     nomes: ['Nada', 'Tiara de flores', 'Coroa de princesa', 'Laço', 'Presilha de flor', 'Arco', 'Orelhas de coelho', 'Chapéu de sol', 'Orelhas de gato', 'Unicórnio', 'Auréola', 'Coroa', 'Chapéu de festa', 'Gorro de Natal', 'Antenas de abelha', 'Fone de ouvido', 'Boné', 'Boné de hélice', 'Chef de cozinha', 'Viking', 'Pirata', 'Cartola mágica'] },
   { k: 'g', tit: 'Óculos', aba: 'enfeites', zoom: 'rosto',
     ids: ['', 'round', 'prescription02', 'prescription01', 'kurt', 'sunglasses', 'wayfarers', 'eyepatch', '#4', '#5', '#7', '#8'],
+    gen: 'BBBBBBBBFBBM',
     nomes: ['Nada', 'Redondo', 'Quadrado', 'Leitura', 'Estrela de cinema', 'Escuro', 'Estiloso', 'Tapa-olho', 'Coração', 'Estrela', 'Mergulho', 'Monóculo'] },
   { k: 'u', tit: 'Cor dos óculos', aba: 'enfeites', cores: AV_ARMACAO, so: function (o) { return o.g >= 1 && o.g <= 6; } },
-  { k: 'j', tit: 'Brincos', aba: 'enfeites', zoom: 'rosto',
+  { k: 'j', tit: 'Brincos', aba: 'enfeites', zoom: 'rosto', gen: 'BFFFFFF',
     nomes: ['Nada', 'Argola dourada', 'Pérola', 'Estrelinha', 'Coraçãozinho', 'Gota brilhante', 'Florzinha'] },
-  { k: 'n', tit: 'Colar e gola', aba: 'enfeites',
+  { k: 'n', tit: 'Colar e gola', aba: 'enfeites', gen: 'BFFBFBM',
     nomes: ['Nada', 'Colar de pérolas', 'Colar de coração', 'Cruz', 'Gola de babado', 'Cachecol', 'Gravata borboleta'] },
 
   { k: 'r', tit: 'Roupa', aba: 'roupa',
     ids: ['shirtScoopNeck', 'shirtVNeck', 'shirtCrewNeck', 'collarAndSweater', 'hoodie', 'overall', 'blazerAndShirt', 'blazerAndSweater', 'graphicShirt'],
+    gen: 'FBBBBBBBB',
     nomes: ['Decote redondo', 'Gola V', 'Camiseta', 'Suéter com gola', 'Moletom', 'Jardineira', 'Blazer', 'Blazer e suéter', 'Camiseta com desenho'] },
   { k: 'w', tit: 'Desenho da camiseta', aba: 'roupa', so: function (o) { return o.r === 8; },
     ids: ['bear', 'deer', 'diamond', 'pizza', 'hola', 'bat'],
@@ -68,6 +77,29 @@ function avQtd(parte) { return parte.cores ? parte.cores.length : parte.nomes.le
 function avTemChapeu(o) { return AV_CHAPEUS.indexOf(avParte('h').ids[o.h]) >= 0; }
 function avMostrar(pt, o) { return !pt.so || pt.so(o); }
 
+/* a opção i desta parte combina com o modelo (0 feminino, 1 masculino)? */
+function avPermitido(pt, i, m) {
+  if (!pt.gen) return true;
+  var g = pt.gen.charAt(i) || 'B';
+  return g === 'B' || g === (m ? 'M' : 'F');
+}
+function avOpcoesDe(pt, m) {
+  var out = [];
+  for (var i = 0; i < avQtd(pt); i++) if (avPermitido(pt, i, m)) out.push(i);
+  return out;
+}
+/* troca o modelo e tira tudo o que não combina (barba no feminino, brinco no masculino...) */
+function avAjustarModelo(o, m) {
+  o.m = m;
+  AV_PARTES.forEach(function (pt) {
+    if (!pt.gen || avPermitido(pt, o[pt.k], m)) return;
+    if (pt.k === 'h') o.h = m ? 20 : 0;       // curto liso / volumoso
+    else if (pt.k === 'r') o.r = 2;           // camiseta
+    else o[pt.k] = avOpcoesDe(pt, m)[0];
+  });
+  return o;
+}
+
 /* "h2.c3..." -> {h:2, c:3, ...}; o que faltar vira 0 */
 function avLer(codigo) {
   var o = {};
@@ -77,6 +109,8 @@ function avLer(codigo) {
     if (!m || !(m[1] in o)) return;
     o[m[1]] = Math.min(parseInt(m[2], 10), avQtd(avParte(m[1])) - 1);
   });
+  // avatar salvo antes de existir o "modelo": com barba ou cabelo curto masculino vira masculino
+  if (!/(^|\.)m\d/.test(String(codigo || '')) && (o.x > 0 || !avPermitido(avParte('h'), o.h, 0))) o.m = 1;
   return o;
 }
 function avCodigo(o) {
@@ -84,13 +118,16 @@ function avCodigo(o) {
 }
 function avSorte(n) { return Math.floor(Math.random() * n); }
 function avUm(lista) { return lista[avSorte(lista.length)]; }
-function avSortear() {
-  var o = {};
-  AV_PARTES.forEach(function (pt) { o[pt.k] = avSorte(avQtd(pt)); });
-  // 90% da equipe são mulheres: cabelos longos/presos e sem barba quase sempre
-  if (Math.random() < 0.85) o.h = avSorte(14);
-  if (Math.random() < 0.08) o.h = 28 + avSorte(2);      // véu ou turbante, às vezes
-  o.x = Math.random() < 0.92 ? 0 : 1 + avSorte(5);
+function avSortear(modelo) {
+  var m = (modelo === 0 || modelo === 1) ? modelo : (Math.random() < 0.9 ? 0 : 1);   // 90% da equipe são mulheres
+  var o = { m: m };
+  AV_PARTES.forEach(function (pt) {
+    if (pt.k === 'm') return;
+    o[pt.k] = avUm(avOpcoesDe(pt, m));
+  });
+  // os enfeites aparecem bastante, mas nem sempre tudo junto
+  if (Math.random() < 0.08 && !m) o.h = 28;                      // véu, às vezes
+  if (!m) o.x = 0; else if (Math.random() < 0.5) o.x = 0;
   if (Math.random() < 0.7) o.o = avUm([0, 1, 2, 3]);
   if (Math.random() < 0.75) o.b = avUm([0, 1, 2]);
   if (Math.random() < 0.8) o.s = avUm([0, 1, 2, 3]);
@@ -98,9 +135,10 @@ function avSortear() {
   if (Math.random() < 0.55) o.a = 0;
   if (Math.random() < 0.35) o.j = 0;
   if (Math.random() < 0.5) o.n = 0;
-  if (Math.random() < 0.5) o.e = avUm([0, 1]);
+  if (Math.random() < 0.5) o.e = m ? 0 : avUm([0, 1]);
   if (Math.random() < 0.6) o.c = avSorte(9);            // cores naturais na maioria
-  return o;
+  if (Math.random() < 0.6) o.f = avSorte(AV_FUNDO.length);
+  return avAjustarModelo(o, m);
 }
 
 /* iniciais coloridas: enquanto a pessoa não monta o avatar */

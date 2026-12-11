@@ -91,11 +91,8 @@ var CAB_FECHAMENTO = ['Data', 'Culto', 'Sala', 'Conferido por', 'Função',
 /* Checklist de encerramento da aula. Cada item marcado fica registrado. */
 var ITENS_FECHAMENTO = [
   'A sala está limpa e organizada.',
-  'Todos os brinquedos e materiais foram guardados.',
-  'As mesas e cadeiras estão organizadas.',
   'As janelas estão fechadas.',
-  'As luzes e os equipamentos foram desligados.',
-  'Não há nenhum pertence de criança esquecido na sala.'
+  'Conferi se ficou algum pertence das crianças na sala.'
 ];
 
 var CAB_CHECKINS = [
@@ -614,14 +611,19 @@ function cadastrarComAcesso(p) {
     if (pinFraco(pin)) throw new Error('Essa senha é fácil demais (ex.: 123456 ou 111111). Escolha outra.');
   }
   delete p.pin;   // o PIN nunca vai para o cadastro em texto
-  var r = cadastrar(p);
-  if (!existente && pinValido(pin) && !pinFraco(pin)) {
-    var fam = lerFamilias().filter(function (f) { return f.id === r.familia; })[0];
-    if (fam) { gravarPinDaFamilia(fam, pin); r.token = gerarToken(fam); }
-  } else if (existente && !equipe) {
-    r.token = p.token;
-  }
-  return r;
+  // cadastro + senha na MESMA trava: ninguém grava no meio
+  return comTrava(function () {
+    var r = cadastrarSemTrava(p);
+    if (!existente && pinValido(pin) && !pinFraco(pin)) {
+      var fam = lerFamilias().filter(function (f) {
+        return f.id === r.familia && soDigitos(f.telefone) === soDigitos(p.telefone);
+      })[0];
+      if (fam) { gravarPinDaFamilia(fam, pin); r.token = gerarToken(fam); }
+    } else if (existente && !equipe) {
+      r.token = p.token;
+    }
+    return r;
+  });
 }
 
 /* Check-in feito pela recepção (quem trouxe não é o responsável,
@@ -666,6 +668,9 @@ function comTrava(fn, esperaMs) {
       'Aguarde alguns segundos e tente de novo.');
   }
   _dentroDaTrava = true;
+  // Dentro da trava, lê a planilha de NOVO: o Google guarda as leituras feitas
+  // antes (por este pedido) e elas podem não ter o que outro pedido acabou de gravar.
+  _planilhaAberta = null;
   try {
     var r = fn();
     SpreadsheetApp.flush();
@@ -755,7 +760,7 @@ function pad(n, largura) {
  * ========================================================== */
 // A idade é calculada na data de REFERÊNCIA (o dia do culto), não só hoje.
 function idadeEm(nascimento, ref) {
-  var n = nascimento instanceof Date ? nascimento : new Date(String(nascimento || ''));
+  var n = nascimento instanceof Date ? nascimento : dataDoFormulario(nascimento);
   if (isNaN(n.getTime())) return null;
   var r = ref || new Date();
   var anos = r.getFullYear() - n.getFullYear();
@@ -1369,7 +1374,7 @@ function validarFilho(f) {
   var nome = String(f.nome || '').trim();
   if (!nome) throw new Error('Toda criança precisa de nome completo.');
 
-  var nasc = new Date(String(f.nascimento || ''));
+  var nasc = dataDoFormulario(f.nascimento);
   if (isNaN(nasc.getTime())) {
     throw new Error('Informe a data de nascimento de ' + nome + '.');
   }
@@ -1997,10 +2002,28 @@ function abrirCheckin(params) {
   // getLastRow(): o getLastRow vinha com valor em cache dentro de cada
   // execução, então duas execuções calculavam a MESMA linha e uma
   // sobrescrevia a outra. Era isso que perdia check-in.
-  comTrava(function () {
-    aba.appendRow(linha);
+  // Dentro da trava: confere DE NOVO se ela já entrou neste culto (pai e
+  // voluntário podem fazer ao mesmo tempo) e sorteia o código do dia com a
+  // lista fresquinha — assim nunca sai linha dobrada nem código repetido.
+  var jaFeito = comTrava(function () {
+    var agoraHoje = lerCheckinsDoDia(new Date());
+    for (var q = 0; q < agoraHoje.length; q++) {
+      if (agoraHoje[q].id === id && String(agoraHoje[q].culto || '').trim() === cultoAgora) return agoraHoje[q];
+    }
+    codigoDia = codigoDoDia(new Date());
+    poe(['codigo'], codigoDia);
+    poe(['codigo do dia'], codigoDia);
+    planilha().getSheetByName(ABA_CHECKINS).appendRow(linha);
     SpreadsheetApp.flush();
+    return null;
   });
+  if (jaFeito) {
+    return {
+      ok: true, jaEstava: true, id: crianca.id, nome: crianca.nome,
+      codigo: jaFeito.codigoDia || jaFeito.codigo, codigoFixo: crianca.codigo,
+      sala: jaFeito.sala, telefoneDia: jaFeito.telefoneDia || ''
+    };
+  }
 
   // marca a visita da família
   var familia = lerFamilias().filter(function (f) { return f.id === crianca.familia; })[0];
@@ -2171,14 +2194,18 @@ function salvarFoto(p) {
   }
 
   var aba = garantirAba(ABA_FOTOS, CAB_FOTOS);
-  var dadosAba = aba.getDataRange().getValues();
-
   var achouLinha = -1;
-  for (var i = 1; i < dadosAba.length; i++) {
-    if (String(dadosAba[i][0] || '').trim() === id) { achouLinha = i + 1; break; }
-  }
 
   comTrava(function () {
+    // procura só na coluna A (antes lia todas as fotos: muito lento)
+    aba = planilha().getSheetByName(ABA_FOTOS);
+    var n = aba.getLastRow();
+    if (n >= 2) {
+      var ids = aba.getRange(2, 1, n - 1, 1).getValues();
+      for (var i = 0; i < ids.length; i++) {
+        if (String(ids[i][0] || '').trim() === id) { achouLinha = i + 2; break; }
+      }
+    }
     if (achouLinha > 0) {
       aba.getRange(achouLinha, 2).setValue(base64);
       aba.getRange(achouLinha, 3).setValue(new Date());
@@ -3157,10 +3184,19 @@ function configValor(chave) {
   return mapa[k] || '';
 }
 
+/* Aceita um ou mais contatos na aba Config, ex.:
+ * "Júlio 32991434090; Evelyn 21969737925" */
 function liderancaKids() {
-  var wpp = soDigitos(configValor('WhatsApp liderança') || configValor('WhatsApp lideranca'));
+  var txt = String(configValor('WhatsApp liderança') || configValor('WhatsApp lideranca') || '');
+  var lista = [];
+  txt.split(/[;\n]+/).forEach(function (parte) {
+    var tel = soDigitos(parte);
+    if (tel.length < 10) return;
+    var nome = String(parte).replace(/[\d()+\-.:\s]+$/g, '').replace(/[\d()+\-.]/g, '').trim();
+    lista.push({ nome: nome || 'Liderança', whatsapp: tel });
+  });
   var mail = configValor('E-mail liderança') || configValor('E-mail lideranca');
-  return { whatsapp: wpp, email: mail };
+  return { whatsapp: lista.length ? lista[0].whatsapp : '', lista: lista, email: mail };
 }
 
 /* Crianças que ainda impedem o encerramento */
@@ -3282,6 +3318,7 @@ function fecharAula(p) {
     criancas: todas.length,
     relatorio: relatorio,
     whatsappLideranca: liderancaKids().whatsapp,
+    lideres: liderancaKids().lista,
     enviadoPorEmail: envio.email || '',
     emailErro: envio.emailErro || ''
   };
@@ -3648,4 +3685,17 @@ function criarSenhaVoluntario(p) {
   if (feito === 'JA') throw erroCom('JA_TEM_SENHA_VOL', 'Este nome já tem senha. Entre com ela, ou peça à coordenação para apagar se esqueceu.');
   esquecerCache('equipe');
   return { ok: true, nome: feito.nome, tokenVol: gerarTokenVol(feito) };
+}
+
+/* "2018-03-15" vira 15/03/2018 ao meio-dia, no horário de Brasília.
+ * (new Date("2018-03-15") é meia-noite de Londres = 14/03 21h aqui:
+ *  a criança ficava um dia mais velha no cadastro.) */
+function dataDoFormulario(txt) {
+  if (txt instanceof Date) return txt;
+  var t = String(txt || '').trim();
+  var m = t.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (m) return new Date(+m[1], +m[2] - 1, +m[3], 12, 0, 0);
+  var b = t.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (b) return new Date(+b[3], +b[2] - 1, +b[1], 12, 0, 0);
+  return new Date(t);
 }

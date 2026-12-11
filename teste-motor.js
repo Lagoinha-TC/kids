@@ -556,7 +556,7 @@ checa('não encerra com criança sem checkout', encBloqueou, msgBloq);
 fazerCheckout({ id: rEnc.criados[0].id, quem: 'Mae Enc' });
 let faltaItem = false;
 try { fecharAula({ sala: rEnc.criados[0].sala, culto: 'Outro', quem: 'Teste', funcao: 'Apoio',
-                   itens: ITENS_FECHAMENTO.slice(0, 3).join(';') }); }
+                   itens: ITENS_FECHAMENTO.slice(0, 2).join(';') }); }
 catch (e) { faltaItem = /falta conferir/i.test(e.message); }
 checa('não encerra com checklist incompleto', faltaItem);
 
@@ -988,6 +988,14 @@ console.log('\n23. Senha pessoal do voluntário');
   store['Equipe'].filter(l => l[0] === 'Júlio Lopes')[0][colS] = '';
   checa('apagou a senha: o celular antigo precisa entrar de novo', rota('aula', { sala: 'Link', tokenVol: ej.tokenVol }).codigo === 'LOGIN_VOL');
   checa('e dá para criar outra', rota('volCriarSenha', { nome: 'Júlio Lopes', pin: '470351', senhaEquipe: 'KIDSTC' }).ok === true);
+}
+
+console.log('\n24. Data de nascimento sem erro de fuso');
+{
+  const d = dataDoFormulario('2018-03-15');
+  checa('2018-03-15 fica 15/03/2018 (não 14/03)', d.getDate() === 15 && d.getMonth() === 2 && d.getFullYear() === 2018, String(d));
+  const d2 = dataDoFormulario('19/09/2024');
+  checa('19/09/2024 também é lido certo', d2.getDate() === 19 && d2.getMonth() === 8, String(d2));
 }
 
 console.log('\n22. Abertura rápida da página da equipe');

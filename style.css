@@ -1646,3 +1646,9 @@ body.equipe:not(.inicio) main.wrap{padding-top:14px}
 .painel-form .campo-pin{margin-bottom:14px}
 .painel-form #volEq{margin-bottom:16px}
 .painel-form #volOk{margin-top:6px}
+
+/* ---- avatar: feminino / masculino ---- */
+.av-modelo{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 10px}
+.av-mod{border:2px solid var(--linha);background:#fff;border-radius:14px;padding:11px 6px;font-family:inherit;
+  font-size:15px;font-weight:800;color:#3A3A36;cursor:pointer}
+.av-mod.on{background:#F25940;border-color:#F25940;color:#fff}
