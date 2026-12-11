@@ -398,8 +398,8 @@ function telaSalas() {
          '<circle cx="9" cy="7" r="4"/>' +
          '<path d="M20 8v6M23 11h-6"/></svg>' +
        '</span>' +
-       '<span class="fila-txt"><b>Receber na fila</b>' +
-       '<i>Check-in e cadastro de quem está chegando</i></span>' +
+       '<span class="fila-txt"><b>Recepção do Kids</b>' +
+       '<i>Check-in e cadastro das crianças que estão chegando</i></span>' +
        '<span class="fila-seta">›</span></button>';
 
   h += '<div class="sub">Qual é a sua função hoje?</div>';
@@ -1069,8 +1069,8 @@ var filaTermo = '';
 function cabecaFila() {
   return '<div class="fila-cabeca">' +
     '<button class="voltar-fila" id="voltaFila">←</button>' +
-    '<div><div class="ola-rotulo">Recepção</div>' +
-    '<h1 class="ola">Fila</h1></div>' +
+    '<div><div class="ola-rotulo">Lagoinha Kids</div>' +
+    '<h1 class="ola">Recepção</h1></div>' +
     '<div class="fila-eu">' + esc(String(eu || '').split(' ')[0]) + '</div>' +
     '</div>';
 }
@@ -1336,7 +1336,7 @@ function telaFilaPronto(r) {
          'Avisar ' + esc(String(r.responsavel || 'o responsável').split(' ')[0]) + ' no WhatsApp</a>';
   }
 
-  h += '<button class="btn btn-azul" id="filaOutro">Receber outra criança</button>';
+  h += '<button class="btn btn-azul" id="filaOutro">Fazer outro check-in</button>';
   h += '<button class="btn btn-claro" id="filaSair">← Voltar às salas</button>';
 
   app.innerHTML = h;
