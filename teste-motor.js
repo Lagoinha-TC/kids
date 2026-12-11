@@ -160,6 +160,9 @@ Object.assign(global.Utilities, {
   computeDigest: (alg, txt) => Array.from(cripto.createHash('sha256').update(String(txt), 'utf8').digest()),
   computeHmacSha256Signature: (txt, chave) => Array.from(cripto.createHmac('sha256', chave).update(String(txt), 'utf8').digest()),
   base64EncodeWebSafe: (bytes) => Buffer.from(bytes).toString('base64').replace(/\+/g, '-').replace(/\//g, '_'),
+  base64DecodeWebSafe: (txt) => Array.from(Buffer.from(String(txt).replace(/-/g, '+').replace(/_/g, '/'), 'base64')),
+  newBlob: (x) => ({ getBytes: () => Array.from(Buffer.from(String(x), 'utf8')),
+                     getDataAsString: () => Buffer.from(x).toString('utf8') }),
   getUuid: () => cripto.randomUUID(),
 });
 const propriedades = {};
@@ -904,12 +907,16 @@ console.log('\n20. Acesso dos pais: WhatsApp + PIN');
       restricao: 'Não', necessidade: 'Não', imagem: 'Sim' }]) });
   checa('ninguém adiciona criança em família alheia', intruso.codigo === 'JA_TEM', intruso.erro);
 
+  // recepção: o voluntário entra com a própria senha
+  if (!store['Equipe'].some(l => l[0] === 'Meire Silva')) store['Equipe'].push(['Meire Silva', 'Kids', 'Apoio']);
+  const volM = rota('volCriarSenha', { nome: 'Meire Silva', pin: '581937', senhaEquipe: 'KIDSTC' });
+  const TKV = volM.tokenVol;
   // recepção: check-in com quem trouxe
   const achou = rota('buscarFila', { termo: 'julia', senhaEquipe: 'KIDSTC' });
   checa('recepção busca com a senha', Array.isArray(achou.achou), achou.erro);
   salvarFoto({ id: r1.criados[0].id, foto: FOTO_TESTE });
   const ck = rota('checkin', { id: r1.criados[0].id, telefone: '35955554444', culto: 'Legacy',
-    trazidoPor: 'Tia Rose', parentescoTrouxe: 'Tia', senhaEquipe: 'KIDSTC' });
+    trazidoPor: 'Tia Rose', parentescoTrouxe: 'Tia', senhaEquipe: 'KIDSTC', tokenVol: TKV });
   checa('check-in pela recepção funciona', ck.ok === true, ck.erro);
   checa('devolve o WhatsApp do responsável para avisar', ck.whatsResponsavel === TEL, ck.whatsResponsavel);
   const cab = store['Checkins'][0];
@@ -918,7 +925,7 @@ console.log('\n20. Acesso dos pais: WhatsApp + PIN');
   checa('grava o parentesco de quem trouxe', ultimaLinha[cab.indexOf('Parentesco de quem trouxe')] === 'Tia');
 
   const antes = store['Acessos'].length;
-  const vista = rota('lerFoto', { id: r1.criados[0].id, senhaEquipe: 'KIDSTC', quem: 'Meire Silva' });
+  const vista = rota('lerFoto', { id: r1.criados[0].id, senhaEquipe: 'KIDSTC', quem: 'Outro Nome', tokenVol: TKV });
   checa('recepção vê a foto com a senha', !!vista.foto, vista.erro);
   const reg = store['Acessos'][store['Acessos'].length - 1];
   checa('foto aberta fica registrada com quem abriu',
@@ -936,13 +943,51 @@ console.log('\n21. Avatar dos voluntários');
   const rota = (a, p) => { try { return rotear(a, p); } catch (e) { return { erro: e.message, codigo: e.codigo }; } };
   checa('salvar avatar sem a senha da equipe é recusado',
         rota('salvarAvatar', { nome: 'Evelyn Ramalho', avatar: 'p1.h2' }).codigo === 'SENHA_EQUIPE');
+  const tkE = rota('volCriarSenha', { nome: 'evelyn ramalho', pin: '640218', senhaEquipe: 'KIDSTC' }).tokenVol;
   checa('código estranho é recusado',
-        /inválido/.test(rota('salvarAvatar', { nome: 'Evelyn Ramalho', avatar: '<script>', senhaEquipe: 'KIDSTC' }).erro || ''));
-  const ok = rota('salvarAvatar', { nome: 'evelyn ramalho', avatar: 'f2.p1.h3.c0.o1.b2.x0.g4.a7.e1.k0', senhaEquipe: 'kidstc' });
+        /inválido/.test(rota('salvarAvatar', { nome: 'Evelyn Ramalho', avatar: '<script>', senhaEquipe: 'KIDSTC', tokenVol: tkE }).erro || ''));
+  const ok = rota('salvarAvatar', { nome: 'evelyn ramalho', avatar: 'f2.p1.h3.c0.o1.b2.x0.g4.a7.e1.k0', senhaEquipe: 'kidstc', tokenVol: tkE });
   checa('avatar salvo pelo nome (sem ligar para maiúsculas)', ok.ok, ok.erro);
   const eq = rota('equipe', {});
   const ev = (eq.pessoas || []).filter(p => p.nome === 'Evelyn Ramalho')[0] || {};
   checa('lista da equipe devolve o avatar', ev.avatar === 'f2.p1.h3.c0.o1.b2.x0.g4.a7.e1.k0', ev.avatar);
+}
+
+console.log('\n23. Senha pessoal do voluntário');
+{
+  const rota = (a, p) => { try { return rotear(a, p); } catch (e) { return { erro: e.message, codigo: e.codigo }; } };
+  store['Equipe'].push(['Júlio Lopes', 'Juniores', 'Coordenação'], ['Bianca Teste', 'Link', 'Apoio']);
+  esquecerCache('equipe');   // na vida real a lista nova aparece em até 2 minutos
+  const eq0 = rota('equipe', {});
+  const ju0 = eq0.pessoas.filter(x => x.nome === 'Júlio Lopes')[0];
+  checa('no começo, sem senha', ju0 && ju0.temSenha === false, JSON.stringify(ju0));
+  checa('entrar sem ter senha pede para criar', rota('volEntrar', { nome: 'Júlio Lopes', pin: '111222' }).codigo === 'SEM_SENHA_VOL');
+  checa('criar senha exige a senha da equipe', rota('volCriarSenha', { nome: 'Júlio Lopes', pin: '583920' }).codigo === 'SENHA_EQUIPE');
+  checa('senha fraca é recusada', /fácil/.test(rota('volCriarSenha', { nome: 'Júlio Lopes', pin: '123456', senhaEquipe: 'KIDSTC' }).erro || ''));
+  const cj = rota('volCriarSenha', { nome: 'Júlio Lopes', pin: '583920', senhaEquipe: 'KIDSTC' });
+  checa('cria a senha no 1º acesso', cj.ok && !!cj.tokenVol, cj.erro);
+  checa('outra pessoa NÃO cria senha por cima', rota('volCriarSenha', { nome: 'Júlio Lopes', pin: '777333', senhaEquipe: 'KIDSTC' }).codigo === 'JA_TEM_SENHA_VOL');
+  checa('senha errada é recusada', /incorreta/.test(rota('volEntrar', { nome: 'Júlio Lopes', pin: '000999' }).erro || ''));
+  const ej = rota('volEntrar', { nome: 'júlio lopes', pin: '583920' });
+  checa('senha certa entra', ej.ok && ej.nome === 'Júlio Lopes', ej.erro);
+  checa('senha não fica em texto na planilha', JSON.stringify(store['Equipe']).indexOf('583920') < 0);
+  checa('lista da equipe mostra que tem senha (sem mostrar a senha)',
+        rota('equipe', {}).pessoas.filter(x => x.nome === 'Júlio Lopes')[0].temSenha === true);
+  // quem registra é quem entrou com a senha, não o nome que o celular mandar
+  const cb = rota('volCriarSenha', { nome: 'Bianca Teste', pin: '902614', senhaEquipe: 'KIDSTC' });
+  const ant = (store['Aulas'] || []).length;
+  rota('aula', { sala: 'Link', culto: 'Culto Fé', voluntarios: 'Júlio Lopes', funcoes: 'Júlio Lopes=Apoio', tokenVol: cb.tokenVol });
+  const ultAula = JSON.stringify((store['Aulas'] || []).slice(ant));
+  checa('presença na aula vai no nome de quem tem a senha', /Bianca Teste/.test(ultAula) && !/Júlio Lopes/.test(ultAula), ultAula);
+  checa('sem senha de voluntário não registra presença', rota('aula', { sala: 'Link', culto: 'Culto Fé', voluntarios: 'Júlio Lopes' }).codigo === 'LOGIN_VOL');
+  checa('token falsificado é recusado', rota('aula', { sala: 'Link', tokenVol: 'V.abc.999999999999999.x.y' }).codigo === 'LOGIN_VOL');
+  checa('avatar só no próprio nome', (rota('salvarAvatar', { nome: 'Júlio Lopes', avatar: 'h1.c1', senhaEquipe: 'KIDSTC', tokenVol: cb.tokenVol }).ok === true) &&
+        rota('equipe', {}).pessoas.filter(x => x.nome === 'Bianca Teste')[0].avatar === 'h1.c1');
+  // esqueceu: a coordenação apaga a célula -> o token antigo deixa de valer e dá para criar outra
+  const cabE = store['Equipe'][0]; const colS = cabE.indexOf('Senha (protegida)');
+  store['Equipe'].filter(l => l[0] === 'Júlio Lopes')[0][colS] = '';
+  checa('apagou a senha: o celular antigo precisa entrar de novo', rota('aula', { sala: 'Link', tokenVol: ej.tokenVol }).codigo === 'LOGIN_VOL');
+  checa('e dá para criar outra', rota('volCriarSenha', { nome: 'Júlio Lopes', pin: '470351', senhaEquipe: 'KIDSTC' }).ok === true);
 }
 
 console.log('\n22. Abertura rápida da página da equipe');

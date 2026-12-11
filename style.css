@@ -1640,3 +1640,9 @@ body.equipe:not(.inicio) main.wrap{padding-top:14px}
         só as abas ficam presas, finas ---- */
 .av-palco{position:static;box-shadow:none}
 .av-abas{position:sticky;top:36px;z-index:5;background:var(--fundo);padding:14px 0 8px;margin:-8px 0 6px}
+
+/* ---- senha pessoal do voluntário ---- */
+.vol-explica{font-size:15px;line-height:1.45;color:#3A3A36;margin:2px 0 14px}
+.painel-form .campo-pin{margin-bottom:14px}
+.painel-form #volEq{margin-bottom:16px}
+.painel-form #volOk{margin-top:6px}

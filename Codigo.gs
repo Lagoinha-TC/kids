@@ -234,7 +234,14 @@ function rotear(acao, p) {
       var eqI = lerEquipe();
       return { cultos: cultosAtuais(), sugerido: cultoSugerido(), salas: eqI.salas, pessoas: eqI.pessoas };
     }
-    case 'salvarAvatar': conferirSenhaEquipe(p.senhaEquipe); return comTrava(function () { return salvarAvatar(p); });
+    case 'salvarAvatar':
+      conferirSenhaEquipe(p.senhaEquipe);
+      p.nome = exigirVoluntario(p).nome;          // só salva no próprio nome
+      return comTrava(function () { return salvarAvatar(p); });
+
+    /* acesso do voluntário: nome + senha pessoal de 6 números */
+    case 'volEntrar':      return entrarVoluntario(p);
+    case 'volCriarSenha':  return criarSenhaVoluntario(p);
 
     /* acesso dos pais: WhatsApp + PIN */
     case 'entrar':     return entrar(p);
@@ -283,6 +290,7 @@ function rotear(acao, p) {
     /* foto: a família (token) ou a recepção (senha da equipe) */
     case 'foto':    exigirFamiliaOuEquipe(p, p.id); return salvarFoto(p);
     case 'lerFoto': {
+      if (p.senhaEquipe) p.quem = exigirVoluntario(p).nome;
       var famFoto = exigirFamiliaOuEquipe(p, p.id);
       if (!famFoto) registrarFotoVista(p);   // recepção: fica registrado quem abriu
       return lerFoto(p);
@@ -293,28 +301,35 @@ function rotear(acao, p) {
 
     /* recepção — só com a senha da equipe */
     case 'buscarFila':  conferirSenhaEquipe(p.senhaEquipe); return buscarNaFila(p);
-    case 'checkin':     conferirSenhaEquipe(p.senhaEquipe); return checkinPelaRecepcao(p);
+    case 'checkin':     conferirSenhaEquipe(p.senhaEquipe); p.quem = exigirVoluntario(p).nome; return checkinPelaRecepcao(p);
     case 'senhaEquipe': conferirSenhaEquipe(p.senhaEquipe); return { ok: true };
     case 'chamados':    conferirSenhaEquipe(p.senhaEquipe); return lerChamados(p);
     case 'dia':         conferirSenhaEquipe(p.senhaEquipe); return resumoDoDia();
     case 'presencas':   conferirSenhaEquipe(p.senhaEquipe); return atualizarPresencas();
 
     /* voluntário */
-    case 'sala':       conferirSenhaEquipe(p.senhaEquipe); return listaDaSala(p);
-    case 'observacao': return gravarObservacao(p);
+    case 'sala':       conferirSenhaEquipe(p.senhaEquipe); presencasPendentes(); return listaDaSala(p);
+    case 'observacao': p.quem = exigirVoluntario(p).nome; return gravarObservacao(p);
     case 'historico':  return lerHistorico(p);
-    case 'chamar':     return chamarResponsavel(p);
+    case 'chamar':     p.quem = exigirVoluntario(p).nome; return chamarResponsavel(p);
     case 'fecharChamado': return fecharChamado(p);
     case 'saida':      return marcarSaida(p);
-    case 'confirmarPresenca': return confirmarPresenca(p);
+    case 'confirmarPresenca': p.quem = exigirVoluntario(p).nome; return confirmarPresenca(p);
     case 'desfazerPresenca':  return desfazerPresenca(p);
     case 'itensFechamento':   return itensFechamento();
     case 'situacaoEncerramento': return situacaoEncerramento(p);
-    case 'fecharAula':        return fecharAula(p);
+    case 'fecharAula':        p.quem = exigirVoluntario(p).nome; return fecharAula(p);
     case 'lerFechamento':     return lerFechamento(p);
     case 'painelDia':         return painelDoDia(p);
-    case 'observacaoSala':    return observacaoSala(p);
-    case 'aula':       return gravarAula(p);
+    case 'observacaoSala':    p.quem = exigirVoluntario(p).nome; return observacaoSala(p);
+    case 'aula': {
+      // registra na aula SÓ quem entrou com a própria senha
+      var vAula = exigirVoluntario(p);
+      var funcAula = String(p.funcoes || '').split('=').slice(1).join('=').trim();
+      p.voluntarios = vAula.nome;
+      p.funcoes = vAula.nome + '=' + funcAula;
+      return gravarAula(p);
+    }
     case 'aulaHoje':   return lerAulaDeHoje(p);
 
     case 'preparar': conferirSenhaEquipe(p.senhaEquipe); return { ok: true, msg: preparar() };
@@ -2024,7 +2039,7 @@ function textoPendencia(falta, nome) {
 
 function fazerCheckin(p) {
   var r = abrirCheckin(p);
-  atualizarPresencas();
+  atualizarPresencasLogo();
   return r;
 }
 
@@ -2049,7 +2064,7 @@ function checkinVarias(p) {
     }
   });
 
-  atualizarPresencas();
+  atualizarPresencasLogo();
 
   if (!out.length) throw new Error(erros[0] || 'Não consegui registrar o check-in.');
   return { ok: true, criancas: out, erros: erros };
@@ -2117,7 +2132,7 @@ function fazerCheckout(p) {
       : 'Esta criança não está com check-in aberto hoje.');
   }
 
-  atualizarPresencas();
+  atualizarPresencasLogo();
   return { ok: true, hora: horaTxt(agora) };
 }
 
@@ -2457,6 +2472,7 @@ function lerEquipeDaPlanilha() {
   var cSala = acharColuna(cab, ['sala']);
   var cFunc = acharColuna(cab, ['funcao']);
   var cAvatar = acharColuna(cab, ['avatar']);
+  var cSenhaVol = colunaExata(cab, COL_SENHA_VOL);
   var out = [];
   var vistos = {};
   // Lê a aba Salas UMA vez (antes lia uma vez por voluntário: ~10 s de espera)
@@ -2479,7 +2495,8 @@ function lerEquipeDaPlanilha() {
       nome: nome,
       salas: ativas.filter(function (x) { return salas.indexOf(x) !== -1; }),
       funcao: cFunc >= 0 ? String(dados[i][cFunc] || '').trim() : '',
-      avatar: cAvatar >= 0 ? String(dados[i][cAvatar] || '').trim() : ''
+      avatar: cAvatar >= 0 ? String(dados[i][cAvatar] || '').trim() : '',
+      temSenha: cSenhaVol >= 0 ? !!String(dados[i][cSenhaVol] || '').trim() : false
     });
   }
   return { pessoas: out, salas: listaDeSalas() };
@@ -2603,7 +2620,7 @@ function gravarObservacao(p) {
     var texto = String(p.observacao || '').trim();
     aba.getRange(i + 1, cObs + 1).setValue(texto);
     registrarHistoricoObservacao(id, texto, p.quem, dados[i]);
-    atualizarPresencas();
+    atualizarPresencasLogo();
     return { ok: true };
   }
   throw new Error('Check-in não encontrado para hoje.');
@@ -3011,7 +3028,7 @@ function gravarAulaSemTrava(p) {
     aba.appendRow([dia, DIAS_SEMANA[new Date().getDay()], culto, sala, n, new Date()]);
   });
 
-  atualizarPresencas();
+  atualizarPresencasLogo();
   return { ok: true, sala: sala, culto: culto, voluntarios: nomes };
 }
 
@@ -3119,15 +3136,25 @@ function itensFechamento() {
 /* Configuração de contato da liderança: aba Config (Chave | Valor).
  * Sem ela, o relatório só é salvo — nunca fingimos um envio. */
 function configValor(chave) {
-  var aba = planilha().getSheetByName('Config');
-  if (!aba || aba.getLastRow() < 2) return '';
-  var d = aba.getDataRange().getValues();
-  for (var i = 1; i < d.length; i++) {
-    if (normalizar(d[i][0]) === normalizar(chave)) {
-      return String(d[i][1] || '').trim();
+  // a aba Config muda pouco: fica 5 minutos na memória rápida
+  var lerConfig = function () {
+    var aba = planilha().getSheetByName('Config');
+    var m = {};
+    if (!aba || aba.getLastRow() < 2) return m;
+    var d = aba.getDataRange().getValues();
+    for (var i = 1; i < d.length; i++) {
+      var k = normalizar(d[i][0]);
+      if (k && !(k in m)) m[k] = String(d[i][1] || '').trim();
     }
+    return m;
+  };
+  var mapa = emCache('config', 300, lerConfig);
+  var k = normalizar(chave);
+  if (!(k in mapa)) {                 // chave nova na planilha: lê de novo na hora
+    mapa = lerConfig();
+    esquecerCache('config');
   }
-  return '';
+  return mapa[k] || '';
 }
 
 function liderancaKids() {
@@ -3465,4 +3492,160 @@ function fotosDe(ids) {
     }
   }
   return out;
+}
+
+/* ==========================================================
+   ABA PRESENCAS SEM TRAVAR O CHECK-IN
+   A aba Presencas é um relatório refeito a partir de Checkins.
+   Refazer a cada check-in deixava tudo lento quando muitos chegam
+   juntos (e dois refazendo ao mesmo tempo podiam se atropelar).
+   Agora: refaz no máximo 1 vez a cada 30 s, um de cada vez; o que
+   ficar pendente é refeito no próximo check-in, saída ou quando a
+   equipe abre a lista da sala.
+   ========================================================== */
+function atualizarPresencasLogo() {
+  var c = null;
+  try { c = CacheService.getScriptCache(); } catch (e) { c = null; }
+  if (!c) return atualizarPresencas();          // (testes no computador)
+  if (c.get(CACHE_VERSAO + 'presencasRecente')) {
+    c.put(CACHE_VERSAO + 'presencasPendente', '1', 21600);
+    return { ok: true, adiado: true };
+  }
+  var trava = null;
+  try { trava = LockService.getDocumentLock() || LockService.getUserLock(); } catch (e) { trava = null; }
+  var pegou = false;
+  try { pegou = trava ? trava.tryLock(100) : true; } catch (e) { pegou = false; }
+  if (!pegou) {                                   // outro já está refazendo
+    c.put(CACHE_VERSAO + 'presencasPendente', '1', 21600);
+    return { ok: true, adiado: true };
+  }
+  try {
+    c.put(CACHE_VERSAO + 'presencasRecente', '1', 30);
+    c.remove(CACHE_VERSAO + 'presencasPendente');
+    return atualizarPresencas();
+  } catch (e) {
+    c.put(CACHE_VERSAO + 'presencasPendente', '1', 21600);
+    return { ok: false };
+  } finally {
+    try { if (trava) trava.releaseLock(); } catch (e) {}
+  }
+}
+function presencasPendentes() {
+  try {
+    var c = CacheService.getScriptCache();
+    if (c.get(CACHE_VERSAO + 'presencasPendente') && !c.get(CACHE_VERSAO + 'presencasRecente')) {
+      atualizarPresencasLogo();
+    }
+  } catch (e) {}
+}
+
+/* ==========================================================
+   SENHA PESSOAL DO VOLUNTÁRIO
+   Cada voluntário tem a sua senha de 6 números (guardada só como
+   código embaralhado na aba Equipe, coluna "Senha (protegida)").
+   - 1º acesso: escolhe o nome, digita a senha da equipe e cria a sua.
+   - Depois: só a sua senha. O celular fica conectado.
+   - Esqueceu: a coordenação apaga a célula da senha na aba Equipe
+     e a pessoa cria outra.
+   O nome de quem faz cada registro (presença na aula, conferência,
+   observação, chamado, fechamento) vem da senha, não do celular.
+   ========================================================== */
+var COL_SENHA_VOL = 'Senha (protegida)';
+
+function colunaExata(cab, titulo) {
+  var alvo = normalizar(titulo);
+  for (var i = 0; i < cab.length; i++) if (normalizar(cab[i]) === alvo) return i;
+  return -1;
+}
+
+function acharVoluntario(nome) {
+  var alvo = normalizar(nome);
+  if (!alvo) return null;
+  var aba = planilha().getSheetByName(ABA_EQUIPE);
+  if (!aba || aba.getLastRow() < 2) return null;
+  var d = aba.getDataRange().getValues();
+  var cNome = acharColuna(d[0], ['nome']);
+  var cSenha = colunaExata(d[0], COL_SENHA_VOL);
+  for (var i = 1; i < d.length; i++) {
+    if (normalizar(d[i][cNome]) === alvo) {
+      return { linha: i + 1, nome: String(d[i][cNome]).trim(),
+               pin: cSenha >= 0 ? String(d[i][cSenha] || '').trim() : '' };
+    }
+  }
+  return null;
+}
+
+function gerarTokenVol(v) {
+  var exp = Date.now() + VALIDADE_TOKEN_DIAS * 86400000;
+  var corpo = 'V.' + Utilities.base64EncodeWebSafe(Utilities.newBlob(normalizar(v.nome)).getBytes()).replace(/=+$/, '') +
+              '.' + exp + '.' + marcaDoPin(v.pin);
+  return corpo + '.' + assinar(corpo);
+}
+
+function voluntarioDoToken(token) {
+  var partes = String(token || '').split('.');
+  if (partes.length !== 5 || partes[0] !== 'V') return null;
+  var corpo = partes.slice(0, 4).join('.');
+  if (assinar(corpo) !== partes[4]) return null;
+  if (!(Number(partes[2]) > Date.now())) return null;
+  var nome;
+  try {
+    var b64 = partes[1] + '==='.slice((partes[1].length + 3) % 4);
+    nome = Utilities.newBlob(Utilities.base64DecodeWebSafe(b64)).getDataAsString();
+  } catch (e) { return null; }
+  var v = acharVoluntario(nome);
+  if (!v || !v.pin) return null;
+  if (marcaDoPin(v.pin) !== partes[3]) return null;     // senha trocada/apagada depois
+  return v;
+}
+
+function exigirVoluntario(p) {
+  var v = voluntarioDoToken(p && p.tokenVol);
+  if (!v) throw erroCom('LOGIN_VOL', 'Entre de novo com a sua senha de voluntário.');
+  return v;
+}
+
+function chaveTentativaVol(nome) { return 'erro:vol:' + normalizar(nome).slice(0, 60); }
+
+function entrarVoluntario(p) {
+  var v = acharVoluntario(p.nome);
+  if (!v) throw new Error('Não achei o seu nome na lista da equipe.');
+  if (!v.pin) throw erroCom('SEM_SENHA_VOL', 'Primeiro acesso: crie a sua senha.');
+  var chave = chaveTentativaVol(v.nome);
+  if (errosEm(chave) >= TENTATIVAS_PIN) {
+    throw new Error('Senha errada muitas vezes. Aguarde 15 minutos.');
+  }
+  if (!confereHashPin(v.pin, String(p.pin || '').trim())) {
+    var n = somarErro(chave);
+    var resta = TENTATIVAS_PIN - n;
+    throw new Error(resta > 0
+      ? 'Senha incorreta. ' + (resta === 1 ? 'Resta 1 tentativa.' : 'Restam ' + resta + ' tentativas.')
+      : 'Senha errada muitas vezes. Aguarde 15 minutos.');
+  }
+  zerarErros(chave);
+  return { ok: true, nome: v.nome, tokenVol: gerarTokenVol(v) };
+}
+
+function criarSenhaVoluntario(p) {
+  conferirSenhaEquipe(p.senhaEquipe);            // quem não é da equipe não cria
+  var pin = String(p.pin || '').trim();
+  if (!pinValido(pin)) throw new Error('A senha precisa ter 6 números.');
+  if (pinFraco(pin)) throw new Error('Essa senha é fácil demais (ex.: 123456 ou 111111). Escolha outra.');
+  if (!acharVoluntario(p.nome)) throw new Error('Não achei o seu nome na lista da equipe.');
+  garantirColuna(ABA_EQUIPE, COL_SENHA_VOL);
+  var feito = comTrava(function () {
+    var v = acharVoluntario(p.nome);               // relê dentro da trava
+    if (!v) return null;
+    if (v.pin) return 'JA';
+    var aba = planilha().getSheetByName(ABA_EQUIPE);
+    var cab = aba.getRange(1, 1, 1, aba.getLastColumn()).getValues()[0];
+    var col = colunaExata(cab, COL_SENHA_VOL);
+    v.pin = gerarHashPin(pin);
+    aba.getRange(v.linha, col + 1).setValue(v.pin);
+    return v;
+  });
+  if (!feito) throw new Error('Não achei o seu nome na lista da equipe.');
+  if (feito === 'JA') throw erroCom('JA_TEM_SENHA_VOL', 'Este nome já tem senha. Entre com ela, ou peça à coordenação para apagar se esqueceu.');
+  esquecerCache('equipe');
+  return { ok: true, nome: feito.nome, tokenVol: gerarTokenVol(feito) };
 }

@@ -9,6 +9,7 @@ var CHAVE_EU = 'kids.vol.eu';
 var CHAVE_SALA = 'kids.vol.sala';
 var CHAVE_FUNCAO = 'kids.vol.funcao';
 var CHAVE_SENHA = 'kids.vol.senhaEquipe';   // senha da equipe (recepção)
+var CHAVE_TOKEN_VOL = 'kids.vol.token';      // entrada com a senha pessoal do voluntário
 var funcaoAtual = '';
 var FUNCOES = ['Discipulador', 'Apoio', 'Coordenação'];
 
@@ -126,6 +127,8 @@ function comSenha(dados) {
   Object.keys(dados || {}).forEach(function (k) { d[k] = dados[k]; });
   var se = ler(CHAVE_SENHA, '');
   if (se && !d.senhaEquipe) d.senhaEquipe = se;
+  var tv = ler(CHAVE_TOKEN_VOL, '');
+  if (tv && !d.tokenVol) d.tokenVol = tv;
   return d;
 }
 function erroDoMotor(o) {
@@ -133,6 +136,17 @@ function erroDoMotor(o) {
   e.codigo = o.codigo || '';
   if (e.codigo === 'SENHA_EQUIPE') {
     try { localStorage.removeItem(CHAVE_SENHA); } catch (x) {}
+  }
+  if (e.codigo === 'LOGIN_VOL') {
+    // senha pessoal apagada/trocada ou celular sem entrada: pede a senha de novo
+    try { localStorage.removeItem(CHAVE_TOKEN_VOL); } catch (x) {}
+    if (!erroDoMotor.pedindo) {
+      erroDoMotor.pedindo = true;
+      setTimeout(function () {
+        erroDoMotor.pedindo = false;
+        if (eu) telaSenhaVol(eu, 'Por segurança, digite a sua senha de novo.'); else telaQuem();
+      }, 0);
+    }
   }
   return e;
 }
@@ -266,10 +280,8 @@ function telaQuem() {
 
     document.querySelectorAll('[data-nome]').forEach(function (b) {
       b.onclick = function () {
-        eu = b.getAttribute('data-nome');
         document.body.classList.remove('inicio');
-        guardar(CHAVE_EU, eu);
-        telaSalas();
+        telaSenhaVol(b.getAttribute('data-nome'));
       };
     });
   }).catch(function (e) {
@@ -425,6 +437,7 @@ function telaSalas() {
 
   document.getElementById('trocarEu').onclick = function () {
     guardar(CHAVE_EU, '');
+    try { localStorage.removeItem(CHAVE_TOKEN_VOL); } catch (x) {}
     eu = null;
     telaQuem();
   };
@@ -1095,6 +1108,7 @@ function abrir() {
 
   if (!dadosSalas.length) dadosSalas = SALAS_PADRAO;
   if (!eu) { telaQuem(); return; }
+  if (!ler(CHAVE_TOKEN_VOL, '')) { telaSenhaVol(eu); return; }   // ainda não entrou com a senha pessoal
   if (salaAtual) telaSala(); else telaSalas();
 }
 
@@ -1700,4 +1714,102 @@ function pintarJaEncerrada(r) {
 
 function pintarFechado(r) {
   telaAulaEncerrada(r || {});
+}
+
+
+/* ==========================================================
+   SENHA PESSOAL DO VOLUNTÁRIO
+   1º acesso: senha da equipe + cria a sua senha de 6 números.
+   Depois: só a sua senha. Este celular fica conectado.
+   ========================================================== */
+function telaSenhaVol(nome, msg, modo) {
+  telaAtual = 'senhaVol';
+  document.body.classList.remove('inicio');
+  var pessoa = dadosPessoas.filter(function (x) { return x.nome === nome; })[0];
+  if (!modo) modo = (pessoa && pessoa.temSenha === false) ? 'criar' : 'entrar';
+  var temEq = !!ler(CHAVE_SENHA, '');
+  var primeiro = String(nome || '').split(' ')[0];
+
+  var h = '<div class="fila-cabeca"><button class="voltar-fila" id="volVolta">←</button>' +
+          '<div><div class="ola-rotulo">' + (modo === 'criar' ? 'Primeiro acesso' : 'Voluntário') + '</div>' +
+          '<h1 class="ola">Olá, ' + esc(primeiro) + '! 👋</h1></div></div>';
+  h += '<div id="msg"></div>';
+  h += '<div class="painel-form">';
+  if (modo === 'criar') {
+    h += '<p class="vol-explica">Crie a <b>sua senha de 6 números</b>. Ela é só sua: assim ninguém entra no seu nome.</p>';
+    if (!temEq) {
+      h += '<label class="rotulo-grande" for="volEq">Senha da equipe</label>' +
+           '<input id="volEq" type="password" autocomplete="off" autocapitalize="characters" placeholder="a que a coordenação passou">';
+    }
+    h += campoPinVol('volPin', '👇 Crie a sua senha (6 números)', 'new-password');
+    h += campoPinVol('volPin2', 'Repita a senha', 'new-password');
+    h += '<button class="btn btn-azul btn-largo" id="volOk">Criar minha senha ›</button>';
+  } else {
+    h += campoPinVol('volPin', '👇 Digite a sua senha de 6 números', 'current-password');
+    h += '<button class="btn btn-azul btn-largo" id="volOk">Entrar ›</button>';
+    h += '<p class="vol-explica">Este celular fica conectado. Não precisa digitar todo culto.</p>';
+  }
+  h += '</div>';
+  h += modo === 'criar'
+    ? '<button class="link-mini" id="volTroca">Já criei a minha senha</button>'
+    : '<button class="link-mini" id="volEsqueci">Esqueci a minha senha</button>';
+
+  app.innerHTML = h;
+  if (msg) aviso(msg, true);
+  ['volPin', 'volPin2'].forEach(function (id) {
+    var el = document.getElementById(id);
+    if (el) el.oninput = function () { el.value = soDigitos(el.value).slice(0, 6); };
+  });
+  var primeiroCampo = document.getElementById(modo === 'criar' && !temEq ? 'volEq' : 'volPin');
+  if (primeiroCampo) primeiroCampo.focus();
+
+  document.getElementById('volVolta').onclick = function () {
+    guardar(CHAVE_EU, ''); eu = null; telaQuem();
+  };
+  var troca = document.getElementById('volTroca');
+  if (troca) troca.onclick = function () { telaSenhaVol(nome, '', 'entrar'); };
+  var esq = document.getElementById('volEsqueci');
+  if (esq) esq.onclick = function () {
+    aviso('Peça à coordenação para apagar a sua senha na planilha (aba Equipe). Depois é só entrar de novo e criar outra.', false);
+  };
+
+  var ok = document.getElementById('volOk');
+  var pinEl = document.getElementById('volPin');
+  pinEl.onkeydown = function (e) { if (e.key === 'Enter' && modo === 'entrar') ok.click(); };
+  ok.onclick = function () {
+    var pin = pinEl.value;
+    if (!/^\d{6}$/.test(pin)) return aviso('A senha tem 6 números.', true);
+    var dados = { nome: nome, pin: pin };
+    var eqDigitada = '';
+    if (modo === 'criar') {
+      if (document.getElementById('volPin2').value !== pin) return aviso('As duas senhas não estão iguais.', true);
+      if (!temEq) {
+        eqDigitada = document.getElementById('volEq').value.trim();
+        if (!eqDigitada) return aviso('Digite a senha da equipe.', true);
+        dados.senhaEquipe = eqDigitada;
+      }
+    }
+    var txt = ok.textContent;
+    ok.disabled = true; ok.textContent = 'Conferindo…';
+    chamar(modo === 'criar' ? 'volCriarSenha' : 'volEntrar', dados).then(function (r) {
+      if (eqDigitada) guardar(CHAVE_SENHA, eqDigitada);
+      guardar(CHAVE_TOKEN_VOL, r.tokenVol);
+      eu = r.nome || nome;
+      guardar(CHAVE_EU, eu);
+      dadosPessoas.forEach(function (x) { if (x.nome === eu) x.temSenha = true; });
+      if (salaAtual) telaSala(); else telaSalas();
+      if (modo === 'criar') setTimeout(function () { aviso('Senha criada! Este celular fica conectado. 🎉', false); }, 50);
+    }).catch(function (e) {
+      ok.disabled = false; ok.textContent = txt;
+      if (e.codigo === 'SEM_SENHA_VOL') { telaSenhaVol(nome, 'Primeiro acesso: crie a sua senha.', 'criar'); return; }
+      if (e.codigo === 'JA_TEM_SENHA_VOL') { telaSenhaVol(nome, e.message, 'entrar'); return; }
+      pinEl.value = '';
+      aviso(e.message, true);
+    });
+  };
+}
+function campoPinVol(id, rotulo, auto) {
+  return '<label class="rotulo-grande" for="' + id + '">' + rotulo + '</label>' +
+    '<input id="' + id + '" class="campo-pin" type="password" inputmode="numeric" ' +
+    'pattern="[0-9]*" maxlength="6" autocomplete="' + (auto || 'off') + '" placeholder="••••••">';
 }
