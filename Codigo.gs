@@ -661,10 +661,13 @@ function comTrava(fn, esperaMs) {
   }
 }
 
+var _planilhaAberta = null;
 function planilha() {
   // SEMPRE pelo ID. getActiveSpreadsheet() pode devolver a planilha
   // vinculada ao projeto (uma em branco) e o motor lê vazio em silêncio.
-  return SpreadsheetApp.openById(ID_PLANILHA);
+  // Abre UMA vez por pedido (antes abria de novo a cada leitura: lento).
+  if (!_planilhaAberta) _planilhaAberta = SpreadsheetApp.openById(ID_PLANILHA);
+  return _planilhaAberta;
 }
 
 function garantirAba(nome, cabecalho) {
@@ -1651,7 +1654,7 @@ function buscarNaFila(p) {
   var termo = normalizar(p.termo || '');
   if (termo.length < 3) return { achou: [], precisaMais: true };
 
-  var fotos = mapaFotos();
+  var fotos = mapaFotosSoIds();      // só precisa saber se tem foto
   var todas = lerCriancas().filter(function (c) { return c.ativo !== false; });
 
   var achou = todas.filter(function (c) {
@@ -1704,7 +1707,7 @@ function dadosFamilia(p) {
   var auts = lerAutorizados().filter(function (a) {
     return a.familia === familia.id && a.ativo;
   });
-  var fotos = mapaFotos();
+  var fotos = fotosDe(filhos.map(function (c) { return c.id; }));
 
   // chamados em aberto: é o que faz o pai ver que está sendo acionado
   var chamadosDeHoje = {};
@@ -2035,7 +2038,7 @@ function checkinVarias(p) {
   var tel = soDigitos(p.telefone);
   if (tel.length < 10) throw new Error('Informe o seu WhatsApp para fazer o check-in.');
 
-  var fotos = mapaFotos();      // uma leitura para o lote inteiro
+  var fotos = mapaFotosSoIds();   // só precisa saber se tem foto
   var out = [];
   var erros = [];
   ids.forEach(function (id) {
@@ -2169,35 +2172,24 @@ function salvarFoto(p) {
     }
     SpreadsheetApp.flush();
   });
+  esquecerCache('fotoIds');
+  try { CacheService.getScriptCache().put(chaveFoto(id), base64, 21600); } catch (e) {}
   return { ok: true, atualizada: achouLinha > 0, criada: achouLinha < 0 };
 }
 
 function lerFoto(p) {
   var id = String(p.id || '').trim();
   if (!id) return { foto: '' };
-  var aba = planilha().getSheetByName(ABA_FOTOS);
-  if (!aba || aba.getLastRow() < 2) return { foto: '' };
-  var d = aba.getDataRange().getValues();
-  for (var i = 1; i < d.length; i++) {
-    if (String(d[i][0] || '').trim() === id) {
-      return { foto: String(d[i][1] || '') };
-    }
-  }
-  return { foto: '' };
+  return { foto: fotosDe([id])[id] || '' };
 }
 
+// só para saber SE tem foto: lê a lista de quem tem foto (sem as imagens)
 function lerFotoRapido(id) {
-  var aba = planilha().getSheetByName(ABA_FOTOS);
-  if (!aba || aba.getLastRow() < 2) return '';
-  var d = aba.getDataRange().getValues();
-  var alvo = String(id || '').trim();
-  for (var i = 1; i < d.length; i++) {
-    if (String(d[i][0] || '').trim() === alvo) return String(d[i][1] || '');
-  }
-  return '';
+  return mapaFotosSoIds()[String(id || '').trim()] ? 'sim' : '';
 }
 
-function mapaFotos() {
+function mapaFotos() { return mapaFotosDaPlanilha(); }
+function mapaFotosDaPlanilha() {
   var aba = planilha().getSheetByName(ABA_FOTOS);
   var out = {};
   if (!aba || aba.getLastRow() < 2) return out;
@@ -2544,7 +2536,7 @@ function listaDaSala(p) {
 
   var cadastro = {};
   lerCriancas().forEach(function (c) { cadastro[c.id] = c; });
-  var fotos = mapaFotos();     // uma leitura só para a sala toda
+  var fotos = fotosDe(daSala.map(function (c) { return c.id; }));   // só as fotos desta sala
 
   // chamados em aberto, para o voluntário ver que o pai já foi acionado
   var chamados = {};
@@ -3417,4 +3409,60 @@ function emCache(chave, segundos, fn) {
 }
 function esquecerCache(chave) {
   try { CacheService.getScriptCache().remove(CACHE_VERSAO + chave); } catch (e) {}
+}
+
+/* ==========================================================
+   FOTOS MAIS RÁPIDAS
+   A aba Fotos tem as imagens inteiras (≈40 KB cada). Ler a aba toda
+   a cada pedido era o que deixava a lista da sala lenta.
+   Agora: a lista de QUEM tem foto lê só a coluna A, e cada foto fica
+   na memória rápida do Google por 6 horas.
+   ========================================================== */
+function chaveFoto(id) { return CACHE_VERSAO + 'foto_' + id; }
+
+function idsComFoto() {
+  return emCache('fotoIds', 600, function () {
+    var aba = planilha().getSheetByName(ABA_FOTOS);
+    if (!aba || aba.getLastRow() < 2) return [];
+    return aba.getRange(2, 1, aba.getLastRow() - 1, 1).getValues()
+      .map(function (l) { return String(l[0] || '').trim(); })
+      .filter(function (x) { return !!x; });
+  });
+}
+function mapaFotosSoIds() {
+  var m = {};
+  idsComFoto().forEach(function (id) { m[id] = true; });
+  return m;
+}
+/* fotos só das crianças pedidas */
+function fotosDe(ids) {
+  var out = {};
+  var tem = mapaFotosSoIds();
+  var quer = [];
+  (ids || []).forEach(function (id) {
+    id = String(id || '').trim();
+    if (id && tem[id] && quer.indexOf(id) === -1) quer.push(id);
+  });
+  if (!quer.length) return out;
+  var cache = null;
+  try {
+    cache = CacheService.getScriptCache();
+    var achou = cache.getAll(quer.map(chaveFoto));
+    quer.forEach(function (id) { if (achou[chaveFoto(id)]) out[id] = achou[chaveFoto(id)]; });
+  } catch (e) { cache = null; }
+  var faltam = quer.filter(function (id) { return !out[id]; });
+  if (faltam.length) {
+    var tudo = mapaFotosDaPlanilha();       // uma leitura só, e já guarda todas
+    faltam.forEach(function (id) { if (tudo[id]) out[id] = tudo[id]; });
+    if (cache) {
+      try {
+        var lote = {};
+        Object.keys(tudo).forEach(function (id) {
+          if (String(tudo[id]).length < 95000) lote[chaveFoto(id)] = tudo[id];
+        });
+        cache.putAll(lote, 21600);
+      } catch (e) {}
+    }
+  }
+  return out;
 }
