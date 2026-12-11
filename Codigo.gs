@@ -229,6 +229,7 @@ function rotear(acao, p) {
     case 'salas':     return { salas: listaDeSalas() };
     case 'cultos':    return { cultos: cultosAtuais(), sugerido: cultoSugerido() };
     case 'equipe':    return lerEquipe();
+    case 'salvarAvatar': conferirSenhaEquipe(p.senhaEquipe); return comTrava(function () { return salvarAvatar(p); });
 
     /* acesso dos pais: WhatsApp + PIN */
     case 'entrar':     return entrar(p);
@@ -2446,6 +2447,7 @@ function lerEquipe() {
   var cNome = acharColuna(cab, ['nome']);
   var cSala = acharColuna(cab, ['sala']);
   var cFunc = acharColuna(cab, ['funcao']);
+  var cAvatar = acharColuna(cab, ['avatar']);
   var out = [];
   var vistos = {};
   // Lê a aba Salas UMA vez (antes lia uma vez por voluntário: ~10 s de espera)
@@ -2467,10 +2469,34 @@ function lerEquipe() {
     out.push({
       nome: nome,
       salas: ativas.filter(function (x) { return salas.indexOf(x) !== -1; }),
-      funcao: cFunc >= 0 ? String(dados[i][cFunc] || '').trim() : ''
+      funcao: cFunc >= 0 ? String(dados[i][cFunc] || '').trim() : '',
+      avatar: cAvatar >= 0 ? String(dados[i][cAvatar] || '').trim() : ''
     });
   }
   return { pessoas: out, salas: listaDeSalas() };
+}
+
+/* Avatar do voluntário: só um código curto (o desenho é feito no site). */
+function salvarAvatar(p) {
+  var nome = String(p.nome || '').trim();
+  var cod = String(p.avatar || '').trim();
+  if (!nome) throw new Error('Escolha o seu nome primeiro.');
+  if (!/^[a-z][0-9]{1,2}(\.[a-z][0-9]{1,2}){0,20}$/.test(cod)) throw new Error('Avatar inválido.');
+  garantirColuna(ABA_EQUIPE, 'Avatar');
+  var aba = planilha().getSheetByName(ABA_EQUIPE);
+  var dados = aba.getDataRange().getValues();
+  var cab = dados[0];
+  var cNome = acharColuna(cab, ['nome']);
+  var cAvatar = acharColuna(cab, ['avatar']);
+  var alvo = normalizar(nome);
+  for (var i = 1; i < dados.length; i++) {
+    if (normalizar(dados[i][cNome]) === alvo) {
+      aba.getRange(i + 1, cAvatar + 1).setValue(cod);
+      SpreadsheetApp.flush();
+      return { ok: true, avatar: cod };
+    }
+  }
+  throw new Error('Não achei o seu nome na lista da equipe.');
 }
 
 function listaDaSala(p) {

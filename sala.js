@@ -256,6 +256,7 @@ function telaQuem() {
 
     (r.pessoas || []).forEach(function (p) {
       h += '<button class="nome-btn" data-nome="' + esc(p.nome) + '">' +
+           '<span class="nome-av">' + avatarDe(p.nome, p.avatar, 44) + '</span>' +
            '<span class="nome-txt">' + esc(p.nome) + '</span>' +
            '<span class="nome-seta">›</span></button>';
     });
@@ -277,15 +278,106 @@ function telaQuem() {
   });
 }
 
+/* ---------- avatar do voluntário ---------- */
+function avatarDaPessoa(nome) {
+  var p = dadosPessoas.filter(function (x) { return x.nome === nome; })[0];
+  return p ? (p.avatar || '') : '';
+}
+function meuAvatar() { return avatarDaPessoa(eu); }
+
+var avAtual = null;
+var avAba = 'cabelo';
+function telaAvatar() {
+  if (!avAtual) avAtual = meuAvatar() ? avLer(meuAvatar()) : avSortear();
+  var h = '';
+  h += '<div class="fila-cabeca"><button class="voltar-fila" id="avVolta">←</button>' +
+       '<div><div class="ola-rotulo">' + esc(String(eu || '').split(' ')[0]) + '</div>' +
+       '<h1 class="ola">Meu avatar</h1></div></div>';
+  h += '<div id="msg"></div>';
+  h += '<div class="av-palco"><div class="av-grande" id="avGrande">' + desenharAvatar(avCodigo(avAtual), 112) + '</div>';
+  h += '<div class="av-palco-txt"><b>Monte do seu jeito!</b><span>Toque nas opções abaixo.</span>' +
+       '<button class="av-sortear" id="avSortear">🎲 Sortear um</button></div></div>';
+
+  h += '<div class="av-abas">' + AV_ABAS.map(function (a) {
+    return '<button class="av-aba' + (avAba === a[0] ? ' on' : '') + '" data-aba="' + a[0] + '">' + a[1] + '</button>';
+  }).join('') + '</div>';
+
+  AV_PARTES.forEach(function (pt) {
+    if (pt.aba !== avAba || !avMostrar(pt, avAtual)) return;
+    h += '<div class="av-parte"><div class="av-parte-tit">' + esc(pt.tit) + '</div><div class="av-opcoes">';
+    for (var i = 0; i < avQtd(pt); i++) {
+      var on = avAtual[pt.k] === i ? ' on' : '';
+      if (pt.cores) {
+        h += '<button class="av-cor' + on + '" data-k="' + pt.k + '" data-i="' + i + '" style="background:' + pt.cores[i] + '" aria-label="cor ' + (i + 1) + '"></button>';
+      } else {
+        var o = {};
+        Object.keys(avAtual).forEach(function (k) { o[k] = avAtual[k]; });
+        o[pt.k] = i;
+        if (pt.k === 'h') o.a = 0;          // para ver o cabelo, tira o enfeite da miniatura
+        h += '<button class="av-op' + on + '" data-k="' + pt.k + '" data-i="' + i + '">' +
+             desenharAvatar(avCodigo(o), 64, pt.zoom) + '<span>' + esc(pt.nomes[i]) + '</span></button>';
+      }
+    }
+    h += '</div></div>';
+  });
+  h += '<div class="av-salvar-barra"><button class="btn btn-azul btn-largo" id="avSalvar">Salvar meu avatar</button></div>';
+
+  var y = window.scrollY || 0;
+  app.innerHTML = h;
+  window.scrollTo(0, y);
+
+  document.getElementById('avVolta').onclick = function () { avAtual = null; avAba = 'cabelo'; telaSalas(); };
+  document.getElementById('avSortear').onclick = function () { avAtual = avSortear(); telaAvatar(); };
+  document.querySelectorAll('[data-aba]').forEach(function (b) {
+    b.onclick = function () { avAba = b.getAttribute('data-aba'); telaAvatar(); window.scrollTo(0, 0); };
+  });
+  document.querySelectorAll('[data-k]').forEach(function (b) {
+    b.onclick = function () {
+      avAtual[b.getAttribute('data-k')] = parseInt(b.getAttribute('data-i'), 10);
+      telaAvatar();
+    };
+  });
+  document.getElementById('avSalvar').onclick = salvarMeuAvatar;
+}
+
+function salvarMeuAvatar() {
+  var b = document.getElementById('avSalvar');
+  if (b) { b.disabled = true; b.textContent = 'Salvando…'; }
+  var cod = avCodigo(avAtual);
+  chamar('salvarAvatar', { nome: eu, avatar: cod }).then(function () {
+    dadosPessoas.forEach(function (p) { if (p.nome === eu) p.avatar = cod; });
+    if (!dadosPessoas.some(function (p) { return p.nome === eu; })) dadosPessoas.push({ nome: eu, avatar: cod });
+    avAtual = null;
+    telaSalas();
+    aviso('Avatar salvo! 🎉', false);
+  }).catch(function (e) {
+    if (e && e.codigo === 'SENHA_EQUIPE') {
+      telaSenhaEquipe('Para salvar o avatar, digite a senha da equipe (só na primeira vez).',
+                      function () { telaAvatar(); setTimeout(salvarMeuAvatar, 50); }, 'Continuar');
+      return;
+    }
+    if (b) { b.disabled = false; b.textContent = 'Salvar meu avatar'; }
+    aviso(e.message, true);
+  });
+}
+
 /* ---------- 2. escolher a sala ---------- */
 function telaSalas() {
   var h = '';
 
+  var meuCod = meuAvatar();
   h += '<div class="cabeca-meu">';
-  h += '<div><div class="ola-rotulo">Voluntário</div>';
+  h += '<button class="meu-av" id="meuAvatar" aria-label="Montar o meu avatar">' +
+       avatarDe(eu, meuCod, 58) + '<span class="meu-av-lapis">✏️</span></button>';
+  h += '<div class="cabeca-meu-txt"><div class="ola-rotulo">Voluntário</div>';
   h += '<h1 class="ola">' + esc(String(eu || '').split(' ')[0]) + '</h1></div>';
   h += '<button class="btn btn-claro btn-trocar" id="trocarEu">Trocar</button>';
   h += '</div>';
+  h += '<div id="msg"></div>';
+  if (!meuCod) {
+    h += '<button class="convite-av" id="criarAvatar"><span>🎨</span>' +
+         '<b>Monte o seu avatar!</b><i>Cabelo, óculos, chapéu de pirata, coroa… escolha o seu jeito.</i></button>';
+  }
 
   h += '<div class="painel-form bloco-culto">';
   h += '<div class="dia-hoje">' + esc(nomeDia(new Date())) + '</div>';
@@ -336,6 +428,22 @@ function telaSalas() {
     eu = null;
     telaQuem();
   };
+  document.getElementById('meuAvatar').onclick = function () { telaAvatar(); };
+  var conv = document.getElementById('criarAvatar');
+  if (conv) conv.onclick = function () { telaAvatar(); };
+  // entrou direto (nome já guardado): busca a equipe para mostrar o avatar
+  if (!dadosPessoas.length) {
+    chamar('equipe').then(function (r) {
+      dadosPessoas = r.pessoas || [];
+      var cod = meuAvatar();
+      var b = document.getElementById('meuAvatar');
+      if (b && cod) {
+        b.innerHTML = desenharAvatar(cod, 58) + '<span class="meu-av-lapis">✏️</span>';
+        var c = document.getElementById('criarAvatar');
+        if (c) c.parentNode.removeChild(c);
+      }
+    }).catch(function () {});
+  }
 
   var sel = document.getElementById('selCulto');
   if (sel) {
@@ -694,7 +802,7 @@ function montarBlocoAula(r) {
       chips.innerHTML = '<span class="aula-vazio">Ninguém marcado ainda</span>';
     } else {
       chips.innerHTML = atuais.map(function (n) {
-        return '<span class="chip">' + esc(n) +
+        return '<span class="chip">' + avatarDe(n, avatarDaPessoa(n), 22) + esc(n) +
                '<button class="chip-x" data-tirar="' + esc(n) + '" aria-label="remover">×</button></span>';
       }).join('');
       chips.querySelectorAll('[data-tirar]').forEach(function (x) {
@@ -733,6 +841,7 @@ function montarBlocoAula(r) {
       var marcado = atuais.indexOf(p.nome) !== -1;
       h += '<button class="aula-pessoa' + (marcado ? ' on' : '') + '" data-add="' + esc(p.nome) + '">' +
            '<span class="check">' + (marcado ? '✓' : '') + '</span>' +
+           avatarDe(p.nome, p.avatar, 26) +
            '<span>' + esc(p.nome) + '</span></button>';
     });
     h += '</div>';

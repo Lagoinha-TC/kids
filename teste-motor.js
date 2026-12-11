@@ -929,6 +929,21 @@ console.log('\n20. Acesso dos pais: WhatsApp + PIN');
         ['482915', '730264', '591738', '264813'].every(x => tudo.indexOf(x) < 0));
 }
 
+// ---- 21. avatar dos voluntários ----
+console.log('\n21. Avatar dos voluntários');
+{
+  const rota = (a, p) => { try { return rotear(a, p); } catch (e) { return { erro: e.message, codigo: e.codigo }; } };
+  checa('salvar avatar sem a senha da equipe é recusado',
+        rota('salvarAvatar', { nome: 'Evelyn Ramalho', avatar: 'p1.h2' }).codigo === 'SENHA_EQUIPE');
+  checa('código estranho é recusado',
+        /inválido/.test(rota('salvarAvatar', { nome: 'Evelyn Ramalho', avatar: '<script>', senhaEquipe: 'KIDSTC' }).erro || ''));
+  const ok = rota('salvarAvatar', { nome: 'evelyn ramalho', avatar: 'f2.p1.h3.c0.o1.b2.x0.g4.a7.e1.k0', senhaEquipe: 'kidstc' });
+  checa('avatar salvo pelo nome (sem ligar para maiúsculas)', ok.ok, ok.erro);
+  const eq = rota('equipe', {});
+  const ev = (eq.pessoas || []).filter(p => p.nome === 'Evelyn Ramalho')[0] || {};
+  checa('lista da equipe devolve o avatar', ev.avatar === 'f2.p1.h3.c0.o1.b2.x0.g4.a7.e1.k0', ev.avatar);
+}
+
 console.log('\n' + (falhas === 0 ? 'TODOS OS TESTES PASSARAM' : falhas + ' TESTE(S) FALHARAM'));
 process.exit(falhas === 0 ? 0 : 1);
 console.log('\n17. Hora vazia não vira "agora"');
