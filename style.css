@@ -1635,3 +1635,8 @@ body.equipe:not(.inicio) main.wrap{padding-top:14px}
   font-size:13.5px;font-weight:800;color:#3A3A36;cursor:pointer;line-height:1.2}
 .av-aba.on{background:#3753D2;border-color:#3753D2;color:#fff}
 .av-op .avatar{border-radius:12px}
+
+/* ---- avatar: a caixa do rosto não fica mais presa no topo (atrapalhava);
+        só as abas ficam presas, finas ---- */
+.av-palco{position:static;box-shadow:none}
+.av-abas{position:sticky;top:36px;z-index:5;background:var(--fundo);padding:14px 0 8px;margin:-8px 0 6px}
