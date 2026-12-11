@@ -132,7 +132,7 @@ function chamar(acao, dados) {
   qs += '&t=' + Date.now();
 
   return fetch(API + '?' + qs, { method: 'GET', cache: 'no-store' })
-    .then(function (r) { return r.text(); })
+    .then(function (r) { return r.text(); }, semInternet)
     .then(function (t) {
       var o = JSON.parse(String(t).trim());
       if (o && o.erro) throw erroDoMotor(o);
@@ -141,13 +141,17 @@ function chamar(acao, dados) {
 }
 
 /* POST — usado para a foto, que é base64 e não cabe na URL. */
+/* Falha de rede vira uma mensagem que o pai entende (em vez de "Failed to fetch"). */
+function semInternet() {
+  throw new Error('Não consegui falar com o sistema. Confira a internet do celular e toque de novo.');
+}
 function postar(acao, parametros) {
   return fetch(API, {
     method: 'POST',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
     body: JSON.stringify({ api: acao, parametros: comSenha(parametros) })
   })
-  .then(function (r) { return r.text(); })
+  .then(function (r) { return r.text(); }, semInternet)
   .then(function (t) {
     var o = JSON.parse(String(t).trim());
     if (o && o.erro) throw erroDoMotor(o);
@@ -1292,7 +1296,8 @@ function salvarCadastroFila() {
   var b = document.getElementById('cfOk');
   b.disabled = true; b.textContent = 'Salvando…';
 
-  chamar('cadastrar', {
+  // POST: a foto do rosto é grande demais para ir no endereço (GET falha no celular)
+  postar('cadastrar', {
     responsavel: resp, telefone: tel,
     parentesco: 'Responsável', ciencia: 'Sim', lgpd: 'Sim',
     visitante: 'Sim',

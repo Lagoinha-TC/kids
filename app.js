@@ -90,7 +90,7 @@ function chamar(acao, dados) {
   }
   qs += '&t=' + Date.now();
   return fetch(API + '?' + qs, { method: 'GET', cache: 'no-store' })
-    .then(function (r) { return r.text(); })
+    .then(function (r) { return r.text(); }, semInternet)
     .then(function (t) {
       var o = JSON.parse(String(t).trim());
       if (o && o.erro) throw erroDoMotor(o);
@@ -752,22 +752,26 @@ function telaFamiliaEditar(idFamilia, msgOk) {
     var h = '';
     h += cabeca('Pessoas autorizadas a buscar', function () { telaFamilia(idFamilia, '', false); });
     h += '<div id="msg"></div>';
-    h += '<p class="dica dica-topo">Quem você autoriza a buscar cada criança na saída, além de você.</p>';
+    h += '<p class="dica dica-topo">Você já pode buscar. Aqui ficam as outras pessoas que podem buscar cada criança na saída.</p>';
 
     /* autorizados por criança */
     r.criancas.forEach(function (c) {
       h += '<div class="painel-form">';
-      h += '<div class="bloco-tit">Quem pode buscar ' + esc(nomeCurto(c.nome)) + '</div>';
+      h += '<div class="aut-pergunta">Além de você, quem pode buscar <b>' + esc(nomeCurto(c.nome)) + '</b> na sala do Kids?</div>';
       h += '<div class="auts" id="auts-' + esc(c.id) + '">';
       (c.autorizados || []).forEach(function (a) {
         h += linhaAutorizado(c.id, a.nome, a.telefone, a.parentesco);
       });
       h += '</div>';
       h += '<div class="novo-aut" data-nova="' + esc(c.id) + '">';
-      h += '<input class="aut-nome" placeholder="Nome completo">';
-      h += '<input class="aut-tel" type="tel" inputmode="numeric" placeholder="WhatsApp">';
-      h += '<input class="aut-par" placeholder="Parentesco">';
-      h += '<button class="btn-mini-aut" data-addaut="' + esc(c.id) + '">+ Adicionar</button>';
+      h += '<div class="aut-dica">👇 Dados da pessoa que pode buscar</div>';
+      h += '<label class="aut-rot">Nome completo da pessoa</label>';
+      h += '<input class="aut-nome" placeholder="Ex.: Teresa Souza Lima">';
+      h += '<label class="aut-rot">WhatsApp da pessoa</label>';
+      h += '<input class="aut-tel" type="tel" inputmode="numeric" placeholder="(35) 99999-9999">';
+      h += '<label class="aut-rot">O que ela é da criança?</label>';
+      h += '<input class="aut-par" placeholder="Ex.: avó, tio, madrinha">';
+      h += '<button class="btn-mini-aut" data-addaut="' + esc(c.id) + '">+ Adicionar esta pessoa</button>';
       h += '</div>';
       h += '</div>';
     });
@@ -1042,7 +1046,8 @@ function telaCadastro() {
     h += '<div class="etapa-tit">Quem é o responsável?</div>';
     h += '<div class="etapa-sub">É o adulto que responde pela criança. Assim conseguimos falar com você se ela precisar.</div>';
     h += '<div class="painel-form">';
-    h += '<label for="resp">Nome completo <span class="campo-nota">(responsável)</span></label>';
+    h += '<label for="resp" class="rotulo-grande">👇 O SEU nome completo</label>';
+    h += '<div class="campo-explica">Pai, mãe ou responsável. O nome da criança vem no próximo passo.</div>';
     h += '<input id="resp" value="' + esc(cad.responsavel) + '" autocomplete="name">';
     h += '<label for="tel">Telefone / WhatsApp <span class="campo-nota">(responsável)</span></label>';
     h += '<input id="tel" type="tel" inputmode="numeric" value="' + esc(cad.telefone) +
@@ -1109,15 +1114,17 @@ function telaCadastro() {
   }
 
   else if (cad.etapa === 3) {
-    h += '<div class="etapa-tit">Quem pode buscar?</div>';
-    h += '<div class="etapa-sub">Além de você. O código confere a criança, mas a autorização conferida pelo voluntário é o que libera a retirada.</div>';
+    h += '<div class="etapa-tit">Quem mais pode buscar?</div>';
+    h += '<div class="etapa-sub">Se outra pessoa às vezes busca a criança (avó, tio, padrinho…), coloque aqui. ' +
+         'Na saída, o voluntário confere se ela está autorizada.</div>';
 
-    h += '<div class="aviso-neutro">Você, ' + esc(cad.responsavel.split(' ')[0] || 'responsável') +
-         ', já está identificado como responsável.</div>';
+    h += '<div class="aviso-ok-resp">✅ Você, <b>' + esc(cad.responsavel.split(' ')[0] || 'responsável') +
+         '</b>, já pode buscar. Não precisa se colocar aqui.</div>';
 
     cad.criancas.forEach(function (c, i) {
       h += '<div class="painel-form bloco-filho" data-aut="' + i + '">';
-      h += '<div class="filho-titulo">' + esc(nomeCurto(c.nome) || ('Criança ' + (i + 1))) + '</div>';
+      h += '<div class="aut-pergunta">Além de você, quem pode buscar <b>' +
+           esc(nomeCurto(c.nome) || ('a criança ' + (i + 1))) + '</b> na sala do Kids?</div>';
       h += '<div class="auts">';
       c.autorizados.forEach(function (a, j) {
         h += '<div class="aut-linha"><div class="aut-info">' +
@@ -1128,12 +1135,16 @@ function telaCadastro() {
       });
       h += '</div>';
       h += '<div class="novo-aut">';
-      h += '<input class="a-nome" placeholder="Nome completo">';
-      h += '<input class="a-tel" type="tel" inputmode="numeric" placeholder="WhatsApp">';
-      h += '<input class="a-par" placeholder="Parentesco">';
-      h += '<button class="btn-mini-aut" data-add="' + i + '">+ Adicionar</button>';
+      h += '<div class="aut-dica">👇 Dados da pessoa que pode buscar</div>';
+      h += '<label class="aut-rot">Nome completo da pessoa</label>';
+      h += '<input class="a-nome" placeholder="Ex.: Teresa Souza Lima">';
+      h += '<label class="aut-rot">WhatsApp da pessoa</label>';
+      h += '<input class="a-tel" type="tel" inputmode="numeric" placeholder="(35) 99999-9999">';
+      h += '<label class="aut-rot">O que ela é da criança?</label>';
+      h += '<input class="a-par" placeholder="Ex.: avó, tio, madrinha">';
+      h += '<button class="btn-mini-aut" data-add="' + i + '">+ Adicionar esta pessoa</button>';
       h += '</div>';
-      h += '<p class="dica">Opcional. Você já pode retirar como responsável.</p>';
+      h += '<p class="dica">Não é obrigatório. Se só você busca, é só tocar em Continuar.</p>';
       h += '</div>';
     });
 
@@ -1375,7 +1386,8 @@ function finalizarCadastro() {
     };
   });
 
-  chamar('cadastrar', {
+  // POST: a foto do rosto é grande demais para ir no endereço (GET falha no celular)
+  postar('cadastrar', {
     responsavel: cad.responsavel,
     telefone: cad.telefone,
     email: cad.email,
@@ -1584,13 +1596,17 @@ carregarCultos().then(function () {
    (câmera traseira sai com 3-5 MB; aqui fica em ~30-45 KB).
    Vai por POST porque URL não cabe.
    ========================================================== */
+/* Falha de rede vira uma mensagem que o pai entende (em vez de "Failed to fetch"). */
+function semInternet() {
+  throw new Error('Não consegui falar com o sistema. Confira a internet do celular e toque de novo.');
+}
 function postar(acao, parametros) {
   return fetch(API, {
     method: 'POST',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
     body: JSON.stringify({ api: acao, parametros: comToken(parametros) })
   })
-  .then(function (r) { return r.text(); })
+  .then(function (r) { return r.text(); }, semInternet)
   .then(function (t) {
     var o = JSON.parse(String(t).trim());
     if (o && o.erro) throw erroDoMotor(o);

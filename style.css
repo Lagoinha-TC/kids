@@ -1554,3 +1554,15 @@ body.equipe:not(.inicio) main.wrap{padding-top:14px}
 .instrucoes li{font-size:15px;line-height:1.45}
 .voltar-leg{color:#4A4A46 !important;font-size:13px !important}
 .bloco-checkin label{font-size:14px;text-transform:none;letter-spacing:0;color:var(--preto);font-weight:800}
+
+/* cadastro: quem mais pode buscar */
+.campo-explica{font-size:13px;color:#4A4A46;margin:-4px 0 8px}
+.aviso-ok-resp{background:#EAF7EE;border:1px solid #BFE3CC;color:#176F3D;border-radius:12px;
+  padding:12px 14px;font-size:14px;line-height:1.45;margin-bottom:14px}
+.aut-pergunta{font-size:16px;font-weight:700;color:var(--preto);line-height:1.4;margin-bottom:10px}
+.aut-dica{font-size:14px;font-weight:800;color:var(--preto);margin:6px 0 6px}
+.aut-rot{display:block;font-size:13px !important;font-weight:700;color:#4A4A46 !important;
+  text-transform:none !important;letter-spacing:0 !important;margin:8px 0 4px}
+.novo-aut{display:block}
+.novo-aut input{width:100%;margin-bottom:2px}
+.btn-mini-aut{width:100%;min-height:48px;margin-top:10px;font-size:15px}
