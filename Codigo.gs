@@ -2414,6 +2414,8 @@ function lerEquipe() {
   var cFunc = acharColuna(cab, ['funcao']);
   var out = [];
   var vistos = {};
+  // Lê a aba Salas UMA vez (antes lia uma vez por voluntário: ~10 s de espera)
+  var ativas = salasAtuais().map(function (s) { return s.nome; });
 
   for (var i = 1; i < dados.length; i++) {
     var nome = String(dados[i][cNome] || '').trim();
@@ -2430,7 +2432,7 @@ function lerEquipe() {
 
     out.push({
       nome: nome,
-      salas: salasAtivas(salas),
+      salas: ativas.filter(function (x) { return salas.indexOf(x) !== -1; }),
       funcao: cFunc >= 0 ? String(dados[i][cFunc] || '').trim() : ''
     });
   }
