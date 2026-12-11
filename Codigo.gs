@@ -551,11 +551,11 @@ function criarPrimeiroPin(p) {
   var pin = String(p.pin || '').trim();
   if (!pinValido(pin)) throw new Error('A senha precisa ter 6 números.');
   if (pinFraco(pin)) throw new Error('Essa senha é fácil demais (ex.: 123456 ou 111111). Escolha outra.');
-  var fam = acharFamiliaPorTelefone(p.telefone);
-  if (!fam) throw new Error('Não encontrei esse WhatsApp.');
+  var fam = null;
   var resultado = comTrava(function () {
-    var atual = acharFamiliaPorTelefone(p.telefone);   // relê dentro da trava
-    if (atual && atual.pin) return null;
+    fam = acharFamiliaPorTelefone(p.telefone);          // lida só dentro da trava
+    if (!fam) throw new Error('Não encontrei esse WhatsApp.');
+    if (fam.pin) return null;
     gravarPinDaFamilia(fam, pin);
     return fam;
   });
@@ -598,21 +598,23 @@ function trocarPin(p) {
 function cadastrarComAcesso(p) {
   var equipe = false;
   if (p.senhaEquipe) { conferirSenhaEquipe(p.senhaEquipe); equipe = true; }
-  var existente = acharFamiliaPorTelefone(p.telefone);
-  if (existente && !equipe) {
-    var logada = familiaDoToken(p.token);
-    if (!logada || logada.id !== existente.id) {
-      throw erroCom('JA_TEM', 'Este WhatsApp já tem cadastro. Entre com a sua senha para adicionar uma criança.');
-    }
-  }
   var pin = String(p.pin || '').trim();
-  if (!existente && !equipe) {
-    if (!pinValido(pin)) throw new Error('Crie uma senha de 6 números.');
-    if (pinFraco(pin)) throw new Error('Essa senha é fácil demais (ex.: 123456 ou 111111). Escolha outra.');
-  }
   delete p.pin;   // o PIN nunca vai para o cadastro em texto
-  // cadastro + senha na MESMA trava: ninguém grava no meio
+  // IMPORTANTE: a aba Familias só é lida DENTRO da trava. O Google guarda a
+  // primeira leitura de cada pedido; se ela fosse feita antes da trava, o
+  // pedido não enxergaria as famílias gravadas por quem estava na fila.
   return comTrava(function () {
+    var existente = acharFamiliaPorTelefone(p.telefone);
+    if (existente && !equipe) {
+      var logada = familiaDoToken(p.token);
+      if (!logada || logada.id !== existente.id) {
+        throw erroCom('JA_TEM', 'Este WhatsApp já tem cadastro. Entre com a sua senha para adicionar uma criança.');
+      }
+    }
+    if (!existente && !equipe) {
+      if (!pinValido(pin)) throw new Error('Crie uma senha de 6 números.');
+      if (pinFraco(pin)) throw new Error('Essa senha é fácil demais (ex.: 123456 ou 111111). Escolha outra.');
+    }
     var r = cadastrarSemTrava(p);
     if (!existente && pinValido(pin) && !pinFraco(pin)) {
       var fam = lerFamilias().filter(function (f) {
@@ -1024,12 +1026,21 @@ function codigosEmUso() {
 // Gera um código que ainda não existe. Nunca previsível.
 function codigoPermanente(usados) {
   usados = usados || codigosEmUso();
+  var pr = PropertiesService.getScriptProperties();
+  var dados = String(pr.getProperty('codigosDados') || '');
+  dados.split(',').forEach(function (x) { if (x) usados[x] = true; });
   for (var t = 0; t < 500; t++) {
     var c = '';
     for (var k = 0; k < 3; k++) {
       c += ALFABETO_CODIGO.charAt(Math.floor(Math.random() * ALFABETO_CODIGO.length));
     }
-    if (!usados[c]) { usados[c] = true; return c; }
+    if (!usados[c]) {
+      usados[c] = true;
+      var lista = (dados ? dados + ',' : '') + c;
+      if (lista.length > 8000) lista = lista.slice(-8000).replace(/^[^,]*,/, '');
+      pr.setProperty('codigosDados', lista);
+      return c;
+    }
   }
   throw new Error('Não consegui gerar um código livre. Tente novamente.');
 }
@@ -1121,7 +1132,7 @@ function proximoIdFamilia() {
     var x = parseInt(String(f.id || '').replace(/\D/g, ''), 10);
     if (!isNaN(x) && x >= n) n = x + 1;
   });
-  return 'F' + pad(n, 4);
+  return 'F' + pad(reservarNumero('ultimoIdFamilia', n), 4);
 }
 
 function criarFamilia(dados) {
@@ -1338,7 +1349,7 @@ function proximoIdCrianca() {
     var x = parseInt(String(c.id || '').replace(/\D/g, ''), 10);
     if (!isNaN(x) && x >= n) n = x + 1;
   });
-  return 'K' + pad(n, 4);
+  return 'K' + pad(reservarNumero('ultimoIdCrianca', n), 4);
 }
 
 function porFamilia(idFamilia) {
@@ -1497,7 +1508,8 @@ function cadastrarSemTrava(p) {
       continue;
     }
 
-    var id = 'K' + pad(proximo++, 4);
+    var id = 'K' + pad(reservarNumero('ultimoIdCrianca', proximo), 4);
+    proximo = parseInt(id.slice(1), 10) + 1;
     var codigo = codigoPermanente(usados);
 
     gravarCrianca(aba, cab, {
@@ -1940,17 +1952,7 @@ function abrirCheckin(params) {
   // neste mesmo culto hoje, devolve o mesmo código. Em outro culto do
   // mesmo dia, gera um código novo.
   var cultoAgora = String(params.culto || cultoDaFicha(new Date())).trim() || 'Outro';
-  var hoje = lerCheckinsDoDia(new Date());
-  for (var j = 0; j < hoje.length; j++) {
-    if (hoje[j].id !== id) continue;
-    if (String(hoje[j].culto || '').trim() !== cultoAgora) continue;
-    return {
-      ok: true, jaEstava: true, id: crianca.id, nome: crianca.nome,
-      codigo: hoje[j].codigoDia || hoje[j].codigo,
-      codigoFixo: crianca.codigo,
-      sala: hoje[j].sala, telefoneDia: hoje[j].telefoneDia || ''
-    };
-  }
+  // (a aba Checkins só é lida dentro da trava, mais abaixo)
 
   var falta = pendenciasDoCadastro(crianca, params._fotos);
   if (falta.length) {
@@ -1960,7 +1962,7 @@ function abrirCheckin(params) {
     throw err;
   }
 
-  var codigoDia = codigoDoDia(new Date());
+  var codigoDia = '';
 
   var idadeCulto = crianca.nascimento ? idadeEm(crianca.nascimento, new Date()) : crianca.idade;
   var cultoFicha = cultoAgora;
@@ -2079,12 +2081,15 @@ function checkinVarias(p) {
   var fotos = mapaFotosSoIds();   // só precisa saber se tem foto
   var out = [];
   var erros = [];
-  ids.forEach(function (id) {
-    try {
-      out.push(abrirCheckin({ id: id, telefone: tel, culto: p.culto, _fotos: fotos }));
-    } catch (e) {
-      erros.push(e.message);
-    }
+  // os irmãos entram juntos, numa vez só da fila
+  comTrava(function () {
+    ids.forEach(function (id) {
+      try {
+        out.push(abrirCheckin({ id: id, telefone: tel, culto: p.culto, _fotos: fotos }));
+      } catch (e) {
+        erros.push(e.message);
+      }
+    });
   });
 
   atualizarPresencasLogo();
@@ -3668,7 +3673,6 @@ function criarSenhaVoluntario(p) {
   var pin = String(p.pin || '').trim();
   if (!pinValido(pin)) throw new Error('A senha precisa ter 6 números.');
   if (pinFraco(pin)) throw new Error('Essa senha é fácil demais (ex.: 123456 ou 111111). Escolha outra.');
-  if (!acharVoluntario(p.nome)) throw new Error('Não achei o seu nome na lista da equipe.');
   garantirColuna(ABA_EQUIPE, COL_SENHA_VOL);
   var feito = comTrava(function () {
     var v = acharVoluntario(p.nome);               // relê dentro da trava
@@ -3698,4 +3702,15 @@ function dataDoFormulario(txt) {
   var b = t.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
   if (b) return new Date(+b[3], +b[2] - 1, +b[1], 12, 0, 0);
   return new Date(t);
+}
+
+/* Número sequencial guardado no próprio motor (Propriedades do script).
+ * Dentro da trava, é a fonte segura para "qual é o próximo ID": não
+ * depende da leitura da planilha, que o Google pode entregar atrasada. */
+function reservarNumero(chave, minimo) {
+  var pr = PropertiesService.getScriptProperties();
+  var atual = parseInt(pr.getProperty(chave) || '0', 10) || 0;
+  var n = Math.max(atual + 1, minimo || 1);
+  pr.setProperty(chave, String(n));
+  return n;
 }
